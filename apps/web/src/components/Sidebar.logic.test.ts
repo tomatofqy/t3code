@@ -34,6 +34,8 @@ import {
   groupSidebarThreadsByProject,
   threadGroupDestinations,
   withoutRemovedCheckout,
+  isThreadCompletedUnreplied,
+  sortAttentionThreads,
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -1006,5 +1008,110 @@ describe("resolveScopedNewThreadProjectRef", () => {
         viewed: { environmentId: "env-remote", projectId: "api-remote" },
       }),
     ).toBe(remote);
+  });
+});
+
+describe("top-left attention and working sidebar sections", () => {
+  const now = "2026-12-09T10:00:00.000Z";
+
+  it("identifies completed-unreplied and attention-needed threads", () => {
+    const completedUnseen = makeThreadFixture({
+      id: ThreadId.make("thread-done-unseen"),
+      latestRun: {
+        runId: RunId.make("run-1"),
+        status: "completed",
+        requestedAt: "2026-12-09T09:50:00.000Z",
+        startedAt: "2026-12-09T09:50:01.000Z",
+        completedAt: "2026-12-09T09:55:00.000Z",
+        assistantMessageId: null,
+      },
+      lastVisitedAt: "2026-12-09T09:50:00.000Z",
+    });
+    expect(
+      isThreadCompletedUnreplied(completedUnseen, {
+        lastVisitedAt: completedUnseen.lastVisitedAt ?? undefined,
+        now,
+      }),
+    ).toBe(true);
+    expect(
+      isThreadCompletedUnreplied(completedUnseen, {
+        lastVisitedAt: "2026-12-09T09:56:00.000Z",
+        now,
+      }),
+    ).toBe(false);
+
+    const pendingApproval = makeThreadFixture({
+      id: ThreadId.make("thread-approval"),
+      hasPendingApprovals: true,
+    });
+    expect(
+      isThreadCompletedUnreplied(pendingApproval, {
+        lastVisitedAt: "2026-12-09T09:59:00.000Z",
+        now,
+      }),
+    ).toBe(true);
+
+    const pendingInput = makeThreadFixture({
+      id: ThreadId.make("thread-input"),
+      hasPendingUserInput: true,
+    });
+    expect(
+      isThreadCompletedUnreplied(pendingInput, {
+        lastVisitedAt: "2026-12-09T09:59:00.000Z",
+        now,
+      }),
+    ).toBe(true);
+  });
+
+  it("sorts attention threads with newest completion first", () => {
+    const older = makeThreadFixture({
+      id: ThreadId.make("thread-older"),
+      latestRun: {
+        runId: RunId.make("run-old"),
+        status: "completed",
+        requestedAt: "2026-12-09T09:00:00.000Z",
+        startedAt: "2026-12-09T09:00:01.000Z",
+        completedAt: "2026-12-09T09:05:00.000Z",
+        assistantMessageId: null,
+      },
+    });
+    const newer = makeThreadFixture({
+      id: ThreadId.make("thread-newer"),
+      latestRun: {
+        runId: RunId.make("run-new"),
+        status: "completed",
+        requestedAt: "2026-12-09T09:10:00.000Z",
+        startedAt: "2026-12-09T09:10:01.000Z",
+        completedAt: "2026-12-09T09:20:00.000Z",
+        assistantMessageId: null,
+      },
+    });
+    expect(sortAttentionThreads([older, newer]).map((thread) => thread.id)).toEqual([
+      newer.id,
+      older.id,
+    ]);
+  });
+
+  it("resolves pinned and active drop targets below top-left attention and working shelves", () => {
+    const items: SidebarListItem[] = [
+      { kind: "marker", marker: "attention-header" },
+      { kind: "thread", key: "env:att-1", section: "attention" },
+      { kind: "marker", marker: "working-header" },
+      { kind: "thread", key: "env:work-1", section: "working" },
+      { kind: "marker", marker: "pinned-header" },
+      { kind: "thread", key: "env:pin-1", section: "pinned" },
+      { kind: "marker", marker: "pinned-divider" },
+      { kind: "marker", marker: "active-placeholder" },
+      { kind: "thread", key: "env:act-1", section: "active" },
+      { kind: "marker", marker: "settled-header" },
+    ];
+    expect(resolveSidebarDropTarget(items, "env:act-1", "env:pin-1")).toMatchObject({
+      section: "pinned",
+      pinnedOrder: ["env:act-1", "env:pin-1"],
+      activeOrder: [],
+      group: null,
+    });
+    expect(resolveSidebarDropTarget(items, "env:act-1", "env:work-1")).toBeNull();
+    expect(resolveSidebarDropTarget(items, "env:act-1", "env:att-1")).toBeNull();
   });
 });

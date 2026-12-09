@@ -24,9 +24,12 @@ function offsetBy(y: number) {
 }
 type Row = Exclude<SidebarListItem, { kind: "marker" }>;
 type Layout = Parameters<SortingStrategy>[0];
+const isBottomShelfHeader = (item: SidebarListItem | undefined) =>
+  item?.kind === "marker" && (item.marker === "snoozed-header" || item.marker === "settled-header");
 const isShelfHeader = (item: SidebarListItem | undefined) =>
   item?.kind === "marker" &&
-  (item.marker === "working-header" ||
+  (item.marker === "attention-header" ||
+    item.marker === "working-header" ||
     item.marker === "snoozed-header" ||
     item.marker === "settled-header");
 
@@ -90,8 +93,13 @@ export function createSidebarCollisionDetection(
   const validity = new Map<string, boolean>();
   const { items, activationY } = options;
   const dividerId = sidebarMarkerId("pinned-divider");
+  const pinnedHeaderIndex =
+    items?.findIndex((item) => item.kind === "marker" && item.marker === "pinned-header") ?? -1;
   const divider = items?.findIndex((item) => sidebarListItemId(item) === dividerId) ?? -1;
-  const shelf = items?.findIndex(isShelfHeader) ?? -1;
+  const shelf =
+    items?.findIndex(
+      (item, index) => isBottomShelfHeader(item) || (isShelfHeader(item) && index > divider),
+    ) ?? -1;
   const shelfId = items && shelf >= 0 ? sidebarListItemId(items[shelf]!) : null;
   let previousY = activationY;
   let previousTop: number | undefined;
@@ -131,9 +139,12 @@ export function createSidebarCollisionDetection(
               ?.node.current?.getBoundingClientRect().top;
       // The divider itself is a slot on the far side of the source.
       const firstActive = divider + (source.section === "pinned" ? 0 : 1);
-      const from = section === "pinned" ? 0 : firstActive;
+      const from = section === "pinned" ? Math.max(0, pinnedHeaderIndex) : firstActive;
       const fromShelf = source.section === "settled" || source.section === "snoozed";
-      const to = section === "pinned" ? firstActive : shelf + (fromShelf ? 1 : 0);
+      const to =
+        section === "pinned"
+          ? firstActive
+          : (shelf >= 0 ? shelf : items.length) + (fromShelf ? 1 : 0);
       if (section === "pinned" || (shelfTop !== undefined && pointer.y < shelfTop)) {
         const y = collisionRect.top + collisionRect.height / 2;
         let distance = Infinity;
@@ -187,6 +198,7 @@ export function createSidebarSortingStrategy(input: {
       }
     }
     const groups: Record<SidebarSection, Row[]> = {
+      attention: [],
       pinned: [],
       active: [],
       working: [],
@@ -207,7 +219,12 @@ export function createSidebarSortingStrategy(input: {
       if (item.kind === "thread" && item.hidden) continue;
       // Rows under a group heading have their own height.
       if (item.kind === "thread" && item.group === undefined) {
-        if (item.section === "pinned" || item.section === "active" || item.section === "working")
+        if (
+          item.section === "attention" ||
+          item.section === "pinned" ||
+          item.section === "active" ||
+          item.section === "working"
+        )
           cardHeight ??= rects[index]?.height;
         else slimHeight ??= rects[index]?.height;
       }
@@ -270,11 +287,29 @@ export function createSidebarSortingStrategy(input: {
       if (groups[name].length > 0) projected.push(...groups[name]);
       else marker(`${name}-placeholder`);
     };
+    const hasAttentionHeader = items.some(
+      (item) => item.kind === "marker" && item.marker === "attention-header",
+    );
+    const workingHeaderIndex = items.findIndex(
+      (item) => item.kind === "marker" && item.marker === "working-header",
+    );
+    const pinnedHeaderIndex = items.findIndex(
+      (item) => item.kind === "marker" && item.marker === "pinned-header",
+    );
+    const workingIsTop = workingHeaderIndex !== -1 && workingHeaderIndex < pinnedHeaderIndex;
+    if (hasAttentionHeader) {
+      marker("attention-header");
+      projected.push(...groups.attention);
+    }
+    if (workingIsTop) {
+      marker("working-header");
+      projected.push(...groups.working);
+    }
     marker("pinned-header");
     projected.push(...groups.pinned);
     marker("pinned-divider");
     section("active");
-    if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
+    if (workingHeaderIndex !== -1 && !workingIsTop) {
       marker("working-header");
       projected.push(...groups.working);
     }
@@ -294,7 +329,10 @@ export function createSidebarSortingStrategy(input: {
       const fallback =
         item.kind === "thread" &&
         item.group === undefined &&
-        (item.section === "pinned" || item.section === "active" || item.section === "working")
+        (item.section === "attention" ||
+          item.section === "pinned" ||
+          item.section === "active" ||
+          item.section === "working")
           ? cardHeight
           : slimHeight;
       const moved =
@@ -312,7 +350,10 @@ export function createSidebarSortingStrategy(input: {
           ? fallback
           : (rect?.height ?? fallback);
     });
-    const firstShelf = items.findIndex(isShelfHeader);
+    const isProjectedBottomShelf = (item: SidebarListItem | undefined) =>
+      isBottomShelfHeader(item) ||
+      (!workingIsTop && item?.kind === "marker" && item.marker === "working-header");
+    const firstShelf = items.findIndex(isProjectedBottomShelf);
     const shelfRect = rects[firstShelf];
     // Collapsed group members mount no row, so their rects are holes.
     const beforeShelf = rects.slice(0, firstShelf).findLast(Boolean);
@@ -327,7 +368,7 @@ export function createSidebarSortingStrategy(input: {
     const result = items.map(() => hidden);
     let top = rects[0].top;
     for (const [projectedIndex, item] of projected.entries()) {
-      if (isShelfHeader(item)) {
+      if (isProjectedBottomShelf(item)) {
         top += shelfSpace;
         shelfSpace = 0;
       }

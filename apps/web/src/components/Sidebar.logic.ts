@@ -11,7 +11,9 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
+  resolveThreadListRowStatus,
   resolveThreadListStatus,
+  type ThreadListRowStatusInput,
   type ThreadListStatusInput,
 } from "@t3tools/client-runtime/state/thread-status";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -37,6 +39,8 @@ import type { AsyncResult } from "effect/reactivity";
 import {
   effectiveSnoozed,
   hasUnseenRunFailure,
+  isThreadWokeUnseen,
+  threadWokeAt,
   type ThreadSnoozeShell,
 } from "@t3tools/client-runtime/state/thread-settled";
 import {
@@ -44,6 +48,7 @@ import {
   getThreadSortTimestamp,
   pinOrderKeyBetween,
   planPinnedReorder,
+  resolveThreadActivityTimestamp,
   sortThreads,
   toSortableTimestamp,
   type ThreadSortInput,
@@ -207,11 +212,12 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
 
 // Snoozed rows cannot accept drops without a wake time. Working rows only drag out as chat context.
 
-export type SidebarSection = ThreadListSection;
+export type SidebarSection = ThreadListSection | "attention";
 
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
 export type SidebarListMarker =
+  | "attention-header"
   | "pinned-header"
   | "active-placeholder"
   | "settled-placeholder"
@@ -252,8 +258,10 @@ function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number):
   for (let i = 0; i < index && i < items.length; i += 1) {
     const item = items[i]!;
     if (item.kind !== "marker") continue;
-    if (item.marker === "pinned-divider") section = "active";
+    if (item.marker === "attention-header") section = "attention";
     else if (item.marker === "working-header") section = "working";
+    else if (item.marker === "pinned-header") section = "pinned";
+    else if (item.marker === "pinned-divider") section = "active";
     else if (item.marker === "snoozed-header") section = "snoozed";
     else if (item.marker === "settled-header") section = "settled";
   }
@@ -319,7 +327,7 @@ export function resolveSidebarDropTarget(
   }
   const moved = [...rest.slice(0, at), ...block, ...rest.slice(at)];
   const section = sectionAtSidebarSlot(moved, at);
-  if (section === "working" || section === "snoozed") return null;
+  if (section === "attention" || section === "working" || section === "snoozed") return null;
   if (active.kind === "group" && (section !== active.section || section === "settled")) return null;
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
@@ -329,15 +337,15 @@ export function resolveSidebarDropTarget(
   let currentSection: SidebarSection = "pinned";
   for (const item of moved) {
     if (item.kind === "marker") {
-      if (item.marker === "pinned-divider") currentSection = "active";
-      else if (
-        item.marker === "working-header" ||
-        item.marker === "snoozed-header" ||
-        item.marker === "settled-header"
-      )
-        break;
+      if (item.marker === "attention-header") currentSection = "attention";
+      else if (item.marker === "working-header") currentSection = "working";
+      else if (item.marker === "pinned-header") currentSection = "pinned";
+      else if (item.marker === "pinned-divider") currentSection = "active";
+      else if (item.marker === "snoozed-header") currentSection = "snoozed";
+      else if (item.marker === "settled-header") currentSection = "settled";
       continue;
     }
+    if (currentSection !== "pinned" && currentSection !== "active") continue;
     (currentSection === "pinned" ? pinnedRows : activeRows).push(item.key);
     if (item.kind === "thread")
       (currentSection === "pinned" ? pinnedOrder : activeOrder).push(item.key);
@@ -437,7 +445,15 @@ export function resolveSidebarDropVerb(
   from: SidebarSection,
   to: SidebarSection | null,
 ): SidebarDropVerb | null {
-  if (to === null || to === from || to === "working" || to === "snoozed") return null;
+  if (
+    to === null ||
+    to === from ||
+    to === "attention" ||
+    to === "working" ||
+    to === "snoozed"
+  ) {
+    return null;
+  }
   if (to === "pinned") return "pin";
   if (to === "settled") return "settle";
   if (from === "pinned") return "unpin";
@@ -566,7 +582,7 @@ export function planSidebarThreadDrop(input: {
     activeOrder,
     activeKeysById,
   } = input;
-  if (activeSection === "working") return { kind: "none" };
+  if (activeSection === "attention" || activeSection === "working") return { kind: "none" };
   if (input.supportsSettlement === false && (target.section === "settled" || activeSettled)) {
     return { kind: "none" };
   }
@@ -1205,6 +1221,72 @@ export function resolveWorkingStartedAt(
   thread: Pick<SidebarThreadSummary, "latestRun" | "runtime">,
 ): string | null {
   return resolveThreadWorkingStartedAt(thread);
+}
+
+/**
+ * Whether a non-working, non-settled thread has finished and still awaits a reply or attention:
+ * pending approval/input/guest request, plan ready, unseen completion, unseen failure/limit, or unseen wake.
+ */
+export function isThreadCompletedUnreplied(
+  thread: ThreadListRowStatusInput &
+    ThreadSnoozeShell &
+    Pick<
+      SidebarThreadSummary,
+      "hasActionableProposedPlan" | "interactionMode" | "settledOverride"
+    >,
+  options: { readonly lastVisitedAt: string | undefined; readonly now: string },
+): boolean {
+  const withVisited = { ...thread, lastVisitedAt: options.lastVisitedAt };
+  const status = resolveThreadListRowStatus(withVisited);
+  if (
+    status === "approval" ||
+    status === "input" ||
+    status === "request" ||
+    status === "failed" ||
+    status === "limited"
+  ) {
+    return true;
+  }
+  if (
+    !thread.hasPendingUserInput &&
+    thread.interactionMode === "plan" &&
+    isLatestRunSettled(thread.latestRun, thread.runtime) &&
+    thread.hasActionableProposedPlan
+  ) {
+    return true;
+  }
+  if (hasUnseenCompletion(withVisited)) {
+    return true;
+  }
+  const wokeAt = threadWokeAt(thread, { now: options.now });
+  return isThreadWokeUnseen({
+    wokeAt,
+    settled: thread.settledOverride === "settled",
+    lastVisitedAt: options.lastVisitedAt,
+    latestRunCompletedAt: thread.latestRun?.completedAt ?? null,
+  });
+}
+
+export function sortAttentionThreads<
+  T extends Pick<
+    SidebarThreadSummary,
+    "id" | "environmentId" | "latestUserMessageAt" | "latestRun" | "updatedAt"
+  >,
+>(threads: readonly T[]): T[] {
+  if (threads.length < 2) return [...threads];
+  const timestamps = new Map(
+    threads.map((thread) => {
+      const completed = toSortableTimestamp(thread.latestRun?.completedAt ?? undefined);
+      const activity = toSortableTimestamp(resolveThreadActivityTimestamp(thread) ?? undefined);
+      return [thread, Math.max(completed ?? 0, activity ?? 0)] as const;
+    }),
+  );
+  return [...threads].sort(
+    (left, right) =>
+      timestamps.get(right)! - timestamps.get(left)! ||
+      left.id.localeCompare(right.id) ||
+      left.environmentId.localeCompare(right.environmentId),
+  );
 }
 
 export function resolveThreadStatusPill(input: {
