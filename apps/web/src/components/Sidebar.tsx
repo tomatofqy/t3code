@@ -335,6 +335,7 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+import { CollapsibleSectionHeader } from "./ui/collapsible-section-header";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -436,7 +437,8 @@ const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
-const TOP_PRIORITY_GROUP_EXPANDED_KEY = "t3code:sidebar:top-priority-group-expanded";
+const TOP_ATTENTION_GROUP_EXPANDED_KEY = "t3code:sidebar:top-attention-group-expanded";
+const TOP_WORKING_GROUP_EXPANDED_KEY = "t3code:sidebar:top-working-group-expanded";
 const READ_SECTION_EXPANDED_KEY = "t3code:sidebar:read-section-expanded";
 
 const inboxReturns = createInboxReturnTracker();
@@ -555,8 +557,13 @@ function useSidebarThreads(input: {
     false,
     Schema.Boolean,
   );
-  const [topPriorityGroupExpanded, setTopPriorityGroupExpanded] = useLocalStorage(
-    TOP_PRIORITY_GROUP_EXPANDED_KEY,
+  const [attentionGroupExpanded, setAttentionGroupExpanded] = useLocalStorage(
+    TOP_ATTENTION_GROUP_EXPANDED_KEY,
+    true,
+    Schema.Boolean,
+  );
+  const [workingGroupExpanded, setWorkingGroupExpanded] = useLocalStorage(
+    TOP_WORKING_GROUP_EXPANDED_KEY,
     true,
     Schema.Boolean,
   );
@@ -627,7 +634,7 @@ function useSidebarThreads(input: {
     workingThreads,
     snoozedThreads,
     settledThreads,
-    workingShelfExpanded: topPriorityGroupExpanded,
+    workingShelfExpanded: workingGroupExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
     workingRouteThreadKey: routeRowThreadKey,
@@ -644,7 +651,7 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
   } = shelves;
-  const visibleAttentionThreads = topPriorityGroupExpanded
+  const visibleAttentionThreads = attentionGroupExpanded
     ? attentionThreads
     : routeThreadOnly(attentionThreads, routeRowThreadKey);
   const visiblePinnedThreads = readSectionExpanded
@@ -727,8 +734,10 @@ function useSidebarThreads(input: {
     toggleSettledShelf: () => setSettledShelfExpanded((value) => !value),
     snoozedShelfExpanded,
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
-    topPriorityGroupExpanded,
-    toggleTopPriorityGroup: () => setTopPriorityGroupExpanded((value) => !value),
+    attentionGroupExpanded,
+    toggleAttentionGroup: () => setAttentionGroupExpanded((value) => !value),
+    workingGroupExpanded,
+    toggleWorkingGroup: () => setWorkingGroupExpanded((value) => !value),
     readSectionExpanded,
     toggleReadSection: () => setReadSectionExpanded((value) => !value),
     projectFolders,
@@ -1563,8 +1572,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleSettledShelf,
     snoozedShelfExpanded,
     toggleSnoozedShelf,
-    topPriorityGroupExpanded,
-    toggleTopPriorityGroup,
+    attentionGroupExpanded,
+    toggleAttentionGroup,
+    workingGroupExpanded,
+    toggleWorkingGroup,
     readSectionExpanded,
     toggleReadSection,
     projectFolders,
@@ -2513,7 +2524,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
   const shelfLayoutKey = [
-    topPriorityGroupExpanded,
+    attentionGroupExpanded,
+    workingGroupExpanded,
     readSectionExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
@@ -4176,13 +4188,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           navigationParent={
                             outline?.id ??
                             folderRow ??
-                            (section === "attention" || section === "working"
-                              ? "shelf:top-priority"
+                            (section === "attention" ||
+                            section === "working" ||
+                            section === "snoozed" ||
+                            section === "settled"
+                              ? `shelf:${section}`
                               : section === "pinned" || section === "active"
                                 ? "shelf:read"
-                                : section === "snoozed" || section === "settled"
-                                  ? `shelf:${section}`
-                                  : undefined)
+                                : undefined)
                           }
                           variantAction={
                             section === "snoozed"
@@ -4281,82 +4294,97 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       />,
                     ];
                     const isZhLocale = locale.startsWith("zh");
-                    const topPriorityGroupLabel = isZhLocale
-                      ? "待回复 · 工作中"
-                      : "Needs reply · Working";
-                    const attentionBadgeLabel = isZhLocale
-                      ? `待回复 ${attentionThreads.length}`
-                      : String(attentionThreads.length);
-                    const workingBadgeLabel = isZhLocale
-                      ? `工作中 ${workingThreads.length}`
-                      : String(workingThreads.length);
+                    const attentionSectionLabel = isZhLocale ? "待回复" : "Needs reply";
+                    const workingSectionLabel = gt({ context: "sidebar section" })`Working`;
                     const readSectionLabel = isZhLocale ? "已阅" : "Read";
                     const hasTopPriorityThreads =
                       attentionThreads.length + workingThreads.length > 0;
                     if (hasTopPriorityThreads) {
-                      const hasVisiblePriorityRows =
-                        visibleAttentionThreads.length + visibleWorkingThreads.length > 0;
                       items.push(
                         <li
                           key="top-priority-group"
                           data-thread-selection-safe
                           data-testid="sidebar-top-priority-group"
-                          className="sidebar-top-priority-group mx-0.5 mb-2 list-none rounded-xl p-1"
+                          className="sidebar-top-priority-group mb-2 list-none overflow-hidden rounded-2xl"
                         >
-                          <button
-                            type="button"
-                            data-sidebar-row="shelf:top-priority"
-                            data-testid="sidebar-top-priority-group-toggle"
-                            aria-expanded={topPriorityGroupExpanded}
-                            onClick={toggleTopPriorityGroup}
-                            className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-left text-xs font-medium text-sidebar-muted-foreground outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-                          >
-                            <ChevronDownIcon
-                              aria-hidden
+                          {attentionThreads.length > 0 ? (
+                            <section
+                              aria-label={attentionSectionLabel}
+                              className="px-1.5 py-1.5"
+                            >
+                              <button
+                                type="button"
+                                data-sidebar-row="shelf:attention"
+                                data-testid="sidebar-attention-shelf-toggle"
+                                aria-expanded={attentionGroupExpanded}
+                                onClick={toggleAttentionGroup}
+                                className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 text-left outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                              >
+                                <span className="min-w-0 truncate text-2xs font-medium text-muted-foreground select-none">
+                                  {attentionSectionLabel}
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1">
+                                  <span className="text-2xs font-medium text-success-foreground tabular-nums">
+                                    {attentionThreads.length}
+                                  </span>
+                                  <ChevronDownIcon
+                                    aria-hidden
+                                    className={cn(
+                                      "size-3 shrink-0 text-muted-foreground transition-transform",
+                                      !attentionGroupExpanded && "-rotate-90",
+                                    )}
+                                  />
+                                </span>
+                              </button>
+                              {visibleAttentionThreads.length > 0 ? (
+                                <ul role="presentation" className="mt-0.5 flex flex-col gap-px">
+                                  {visibleAttentionThreads.map((thread) =>
+                                    renderThreadRow(thread, "attention"),
+                                  )}
+                                </ul>
+                              ) : null}
+                            </section>
+                          ) : null}
+                          {workingThreads.length > 0 ? (
+                            <section
+                              aria-label={workingSectionLabel}
                               className={cn(
-                                "size-3 shrink-0 transition-transform",
-                                !topPriorityGroupExpanded && "-rotate-90",
+                                "px-1.5 py-1.5",
+                                attentionThreads.length > 0 && "border-t border-border/65",
                               )}
-                            />
-                            <span className="min-w-0 flex-1 truncate">{topPriorityGroupLabel}</span>
-                            <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
-                              {attentionThreads.length > 0 ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-1.5 py-0.5 text-2xs leading-none font-medium text-success-foreground">
-                                  <span
-                                    aria-hidden
-                                    className="size-1.5 shrink-0 rounded-full bg-success"
-                                  />
-                                  {attentionBadgeLabel}
+                            >
+                              <button
+                                type="button"
+                                data-sidebar-row="shelf:working"
+                                data-testid="sidebar-working-shelf-toggle"
+                                aria-expanded={workingGroupExpanded}
+                                onClick={toggleWorkingGroup}
+                                className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 text-left outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                              >
+                                <span className="min-w-0 truncate text-2xs font-medium text-muted-foreground select-none">
+                                  {workingSectionLabel}
                                 </span>
-                              ) : null}
-                              {workingThreads.length > 0 ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-info/15 px-1.5 py-0.5 text-2xs leading-none font-medium text-info-foreground">
-                                  <span
+                                <span className="flex shrink-0 items-center gap-1">
+                                  <span className="text-2xs font-medium text-info-foreground tabular-nums">
+                                    {workingThreads.length}
+                                  </span>
+                                  <ChevronDownIcon
                                     aria-hidden
-                                    className="size-1.5 shrink-0 animate-pulse rounded-full bg-info"
+                                    className={cn(
+                                      "size-3 shrink-0 text-muted-foreground transition-transform",
+                                      !workingGroupExpanded && "-rotate-90",
+                                    )}
                                   />
-                                  {workingBadgeLabel}
                                 </span>
+                              </button>
+                              {visibleWorkingThreads.length > 0 ? (
+                                <ul role="presentation" className="mt-0.5 flex flex-col gap-px">
+                                  {visibleWorkingThreads.map((thread) =>
+                                    renderThreadRow(thread, "working"),
+                                  )}
+                                </ul>
                               ) : null}
-                            </span>
-                          </button>
-                          {hasVisiblePriorityRows ? (
-                            <ul role="presentation" className="mt-0.5 flex flex-col gap-px">
-                              {visibleAttentionThreads.map((thread) =>
-                                renderThreadRow(thread, "attention"),
-                              )}
-                              {visibleAttentionThreads.length > 0 &&
-                              visibleWorkingThreads.length > 0 ? (
-                                <li
-                                  key="top-priority-divider"
-                                  aria-hidden
-                                  className="mx-1.5 my-1 h-px list-none bg-sidebar-border/80"
-                                />
-                              ) : null}
-                              {visibleWorkingThreads.map((thread) =>
-                                renderThreadRow(thread, "working"),
-                              )}
-                            </ul>
+                            </section>
                           ) : null}
                         </li>,
                       );
@@ -4370,25 +4398,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           data-testid="sidebar-read-section-header"
                           className="relative mx-0.5 h-8 list-none"
                         >
-                          <button
-                            type="button"
+                          <CollapsibleSectionHeader
                             data-sidebar-row="shelf:read"
                             data-testid="sidebar-read-section-toggle"
-                            aria-expanded={readSectionExpanded}
+                            expanded={readSectionExpanded}
                             onClick={toggleReadSection}
-                            className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-sidebar-muted-foreground outline-none transition-colors hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                            accessory={<span className="font-normal tabular-nums">{readCount}</span>}
                           >
-                            <span className="shrink-0">{readSectionLabel}</span>
-                            <span aria-hidden className="h-px min-w-2 flex-1 bg-sidebar-border/60" />
-                            <span className="font-normal tabular-nums">{readCount}</span>
-                            <ChevronDownIcon
-                              aria-hidden
-                              className={cn(
-                                "size-3 shrink-0 transition-transform",
-                                !readSectionExpanded && "-rotate-90",
-                              )}
-                            />
-                          </button>
+                            {readSectionLabel}
+                          </CollapsibleSectionHeader>
                         </li>,
                       );
                     }
