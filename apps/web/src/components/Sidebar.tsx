@@ -436,8 +436,8 @@ const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
-const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:top-working-expanded";
-const ATTENTION_SHELF_EXPANDED_KEY = "t3code:sidebar:top-attention-expanded";
+const TOP_PRIORITY_GROUP_EXPANDED_KEY = "t3code:sidebar:top-priority-group-expanded";
+const READ_SECTION_EXPANDED_KEY = "t3code:sidebar:read-section-expanded";
 
 const inboxReturns = createInboxReturnTracker();
 
@@ -555,13 +555,13 @@ function useSidebarThreads(input: {
     false,
     Schema.Boolean,
   );
-  const [workingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
-    WORKING_SHELF_EXPANDED_KEY,
+  const [topPriorityGroupExpanded, setTopPriorityGroupExpanded] = useLocalStorage(
+    TOP_PRIORITY_GROUP_EXPANDED_KEY,
     true,
     Schema.Boolean,
   );
-  const [attentionShelfExpanded, setAttentionShelfExpanded] = useLocalStorage(
-    ATTENTION_SHELF_EXPANDED_KEY,
+  const [readSectionExpanded, setReadSectionExpanded] = useLocalStorage(
+    READ_SECTION_EXPANDED_KEY,
     true,
     Schema.Boolean,
   );
@@ -627,7 +627,7 @@ function useSidebarThreads(input: {
     workingThreads,
     snoozedThreads,
     settledThreads,
-    workingShelfExpanded,
+    workingShelfExpanded: topPriorityGroupExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
     workingRouteThreadKey: routeRowThreadKey,
@@ -644,9 +644,15 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
   } = shelves;
-  const visibleAttentionThreads = attentionShelfExpanded
+  const visibleAttentionThreads = topPriorityGroupExpanded
     ? attentionThreads
     : routeThreadOnly(attentionThreads, routeRowThreadKey);
+  const visiblePinnedThreads = readSectionExpanded
+    ? pinnedThreads
+    : routeThreadOnly(pinnedThreads, routeRowThreadKey);
+  const visibleActiveThreads = readSectionExpanded
+    ? activeThreads
+    : routeThreadOnly(activeThreads, routeRowThreadKey);
   const projectFolders =
     folderGroups === null
       ? null
@@ -677,10 +683,12 @@ function useSidebarThreads(input: {
   const orderedThreads = [
     ...visibleAttentionThreads,
     ...visibleWorkingThreads,
-    ...pinnedThreads,
+    ...visiblePinnedThreads,
     ...(projectFolders === null
-      ? activeThreads
-      : projectFolders.flatMap((folder) => folder.threads)),
+      ? visibleActiveThreads
+      : readSectionExpanded
+        ? projectFolders.flatMap((folder) => folder.threads)
+        : routeThreadOnly(activeThreads, routeRowThreadKey)),
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
   ];
@@ -719,10 +727,10 @@ function useSidebarThreads(input: {
     toggleSettledShelf: () => setSettledShelfExpanded((value) => !value),
     snoozedShelfExpanded,
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
-    workingShelfExpanded,
-    toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
-    attentionShelfExpanded,
-    toggleAttentionShelf: () => setAttentionShelfExpanded((value) => !value),
+    topPriorityGroupExpanded,
+    toggleTopPriorityGroup: () => setTopPriorityGroupExpanded((value) => !value),
+    readSectionExpanded,
+    toggleReadSection: () => setReadSectionExpanded((value) => !value),
     projectFolders,
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
@@ -738,6 +746,8 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
     visibleAttentionThreads,
+    visiblePinnedThreads,
+    visibleActiveThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
@@ -1553,10 +1563,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleSettledShelf,
     snoozedShelfExpanded,
     toggleSnoozedShelf,
-    workingShelfExpanded,
-    toggleWorkingShelf,
-    attentionShelfExpanded,
-    toggleAttentionShelf,
+    topPriorityGroupExpanded,
+    toggleTopPriorityGroup,
+    readSectionExpanded,
+    toggleReadSection,
     projectFolders,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
@@ -1564,6 +1574,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleSnoozedThreads,
     visibleWorkingThreads,
     visibleAttentionThreads,
+    visiblePinnedThreads,
+    visibleActiveThreads,
     orderedThreadKeys: allOrderedThreadKeys,
     threadByKey,
     settledThreadKeys,
@@ -1604,10 +1616,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
       sections: [
-        ["attention", attentionShelfExpanded ? visibleAttentionThreads : []],
-        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-        ["pinned", pinnedThreads],
-        ["active", projectFolders === null ? activeThreads : []],
+        ["pinned", visiblePinnedThreads],
+        ["active", projectFolders === null ? visibleActiveThreads : []],
         ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
         ["settled", settledShelfExpanded ? renderedSettledThreads : []],
       ],
@@ -2434,19 +2444,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return [];
     }
     const items: SidebarListItem[] = [];
-    if (attentionThreads.length > 0) {
-      items.push({ kind: "marker", marker: "attention-header" });
-      items.push(...rowsOf(visibleAttentionThreads, "attention"));
-    }
-    if (workingThreads.length > 0) {
-      items.push({ kind: "marker", marker: "working-header" });
-      items.push(...rowsOf(visibleWorkingThreads, "working"));
-    }
     items.push({ kind: "marker", marker: "pinned-header" });
-    const pinnedRows = rowsOf(pinnedThreads, "pinned");
+    const pinnedRows = rowsOf(visiblePinnedThreads, "pinned");
     items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
-    const activeRows = rowsOf(activeThreads, "active");
+    const activeRows = rowsOf(visibleActiveThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
     items.push(...activeRows);
     if (snoozedThreads.length > 0) {
@@ -2485,13 +2487,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   useEffect(() => {
     if (
       dragState !== null &&
-      !sidebarListItems.some((item) => item.kind !== "marker" && item.key === dragState.activeKey)
+      !sidebarListItems.some(
+        (item) => item.kind !== "marker" && item.key === dragState.activeKey,
+      ) &&
+      !visibleAttentionThreads.some((thread) => threadShellKey(thread) === dragState.activeKey) &&
+      !visibleWorkingThreads.some((thread) => threadShellKey(thread) === dragState.activeKey)
     ) {
       cancelThreadDrag();
     }
-  }, [cancelThreadDrag, dragState, sidebarListItems]);
+  }, [cancelThreadDrag, dragState, sidebarListItems, visibleAttentionThreads, visibleWorkingThreads]);
   // Only order, section, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
+    visibleAttentionThreads.map(threadShellKey).join(","),
+    visibleWorkingThreads.map(threadShellKey).join(","),
     sidebarListItemsKey,
     projectFolders
       ?.map(
@@ -2505,8 +2513,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
   const shelfLayoutKey = [
-    attentionShelfExpanded,
-    workingShelfExpanded,
+    topPriorityGroupExpanded,
+    readSectionExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
     showEmptyState,
@@ -4168,12 +4176,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           navigationParent={
                             outline?.id ??
                             folderRow ??
-                            (section === "attention" ||
-                            section === "working" ||
-                            section === "snoozed" ||
-                            section === "settled"
-                              ? `shelf:${section}`
-                              : undefined)
+                            (section === "attention" || section === "working"
+                              ? "shelf:top-priority"
+                              : section === "pinned" || section === "active"
+                                ? "shelf:read"
+                                : section === "snoozed" || section === "settled"
+                                  ? `shelf:${section}`
+                                  : undefined)
                           }
                           variantAction={
                             section === "snoozed"
@@ -4271,6 +4280,118 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onDraftContextMenu={handleDraftContextMenu}
                       />,
                     ];
+                    const isZhLocale = locale.startsWith("zh");
+                    const topPriorityGroupLabel = isZhLocale
+                      ? "待回复 · 工作中"
+                      : "Needs reply · Working";
+                    const attentionBadgeLabel = isZhLocale
+                      ? `待回复 ${attentionThreads.length}`
+                      : String(attentionThreads.length);
+                    const workingBadgeLabel = isZhLocale
+                      ? `工作中 ${workingThreads.length}`
+                      : String(workingThreads.length);
+                    const readSectionLabel = isZhLocale ? "已阅" : "Read";
+                    const hasTopPriorityThreads =
+                      attentionThreads.length + workingThreads.length > 0;
+                    if (hasTopPriorityThreads) {
+                      const hasVisiblePriorityRows =
+                        visibleAttentionThreads.length + visibleWorkingThreads.length > 0;
+                      items.push(
+                        <li
+                          key="top-priority-group"
+                          data-thread-selection-safe
+                          data-testid="sidebar-top-priority-group"
+                          className="sidebar-top-priority-group mx-0.5 mb-2 list-none rounded-xl p-1"
+                        >
+                          <button
+                            type="button"
+                            data-sidebar-row="shelf:top-priority"
+                            data-testid="sidebar-top-priority-group-toggle"
+                            aria-expanded={topPriorityGroupExpanded}
+                            onClick={toggleTopPriorityGroup}
+                            className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-left text-xs font-medium text-sidebar-muted-foreground outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                          >
+                            <ChevronDownIcon
+                              aria-hidden
+                              className={cn(
+                                "size-3 shrink-0 transition-transform",
+                                !topPriorityGroupExpanded && "-rotate-90",
+                              )}
+                            />
+                            <span className="min-w-0 flex-1 truncate">{topPriorityGroupLabel}</span>
+                            <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
+                              {attentionThreads.length > 0 ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-1.5 py-0.5 text-2xs leading-none font-medium text-success-foreground">
+                                  <span
+                                    aria-hidden
+                                    className="size-1.5 shrink-0 rounded-full bg-success"
+                                  />
+                                  {attentionBadgeLabel}
+                                </span>
+                              ) : null}
+                              {workingThreads.length > 0 ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-info/15 px-1.5 py-0.5 text-2xs leading-none font-medium text-info-foreground">
+                                  <span
+                                    aria-hidden
+                                    className="size-1.5 shrink-0 animate-pulse rounded-full bg-info"
+                                  />
+                                  {workingBadgeLabel}
+                                </span>
+                              ) : null}
+                            </span>
+                          </button>
+                          {hasVisiblePriorityRows ? (
+                            <ul role="presentation" className="mt-0.5 flex flex-col gap-px">
+                              {visibleAttentionThreads.map((thread) =>
+                                renderThreadRow(thread, "attention"),
+                              )}
+                              {visibleAttentionThreads.length > 0 &&
+                              visibleWorkingThreads.length > 0 ? (
+                                <li
+                                  key="top-priority-divider"
+                                  aria-hidden
+                                  className="mx-1.5 my-1 h-px list-none bg-sidebar-border/80"
+                                />
+                              ) : null}
+                              {visibleWorkingThreads.map((thread) =>
+                                renderThreadRow(thread, "working"),
+                              )}
+                            </ul>
+                          ) : null}
+                        </li>,
+                      );
+                    }
+                    const readCount = pinnedThreads.length + activeThreads.length;
+                    if (readCount > 0 || hasProjectFolders) {
+                      items.push(
+                        <li
+                          key="read-section-header"
+                          data-thread-selection-safe
+                          data-testid="sidebar-read-section-header"
+                          className="relative mx-0.5 h-8 list-none"
+                        >
+                          <button
+                            type="button"
+                            data-sidebar-row="shelf:read"
+                            data-testid="sidebar-read-section-toggle"
+                            aria-expanded={readSectionExpanded}
+                            onClick={toggleReadSection}
+                            className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-sidebar-muted-foreground outline-none transition-colors hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                          >
+                            <span className="shrink-0">{readSectionLabel}</span>
+                            <span aria-hidden className="h-px min-w-2 flex-1 bg-sidebar-border/60" />
+                            <span className="font-normal tabular-nums">{readCount}</span>
+                            <ChevronDownIcon
+                              aria-hidden
+                              className={cn(
+                                "size-3 shrink-0 transition-transform",
+                                !readSectionExpanded && "-rotate-90",
+                              )}
+                            />
+                          </button>
+                        </li>,
+                      );
+                    }
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
@@ -4364,6 +4485,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
+                        if (!readSectionExpanded) {
+                          for (const thread of routeThreadOnly(activeThreads, routeRowThreadKey)) {
+                            items.push(renderThreadRow(thread, "active"));
+                          }
+                          continue;
+                        }
                         for (const folder of projectFolders) {
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
                           const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
@@ -4417,21 +4544,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       switch (item.marker) {
-                        case "attention-header":
-                          items.push(
-                            <SidebarSectionHeader
-                              key="attention-shelf-header"
-                              marker="attention-header"
-                              // oxlint-disable-next-line t3code/no-untranslated-copy -- custom top-left section label
-                              label={locale.startsWith("zh") ? "待回复" : "Needs reply"}
-                              count={attentionThreads.length}
-                              toggle={{
-                                expanded: attentionShelfExpanded,
-                                onToggle: toggleAttentionShelf,
-                              }}
-                            />,
-                          );
-                          break;
                         case "pinned-header":
                           items.push(
                             <SidebarDragBoundary
@@ -4469,20 +4581,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     dragTargetSection !== "active"))
                               }
                               isDropTarget={dragTargetSection === "active"}
-                            />,
-                          );
-                          break;
-                        case "working-header":
-                          items.push(
-                            <SidebarSectionHeader
-                              key="working-shelf-header"
-                              marker="working-header"
-                              label={gt({ context: "sidebar section" })`Working`}
-                              count={workingThreads.length}
-                              toggle={{
-                                expanded: workingShelfExpanded,
-                                onToggle: toggleWorkingShelf,
-                              }}
                             />,
                           );
                           break;
