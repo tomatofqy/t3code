@@ -1383,22 +1383,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
-.sidebar-top-priority-group {
-  background: var(--sidebar-control-surface);
-  border: 1px solid
-    color-mix(
-      in srgb,
-      color-mix(in srgb, var(--contrast-foreground) 10%, transparent),
-      var(--foreground) var(--appearance-contrast-border-boost)
-    );
-  --sidebar-row-hover: rgb(0 0 0 / 3.5%);
-
-  @variant dark {
-    background: color-mix(in srgb, var(--sidebar-control-surface) 88%, var(--contrast-foreground) 4%);
-    --sidebar-row-hover: rgb(255 255 255 / 8%);
-  }
-}
-
 /* Modified files get a muted blue so added and deleted files lead. Built from the info token,
    which themes do not override, so it stays blue in every theme. */
 :root {

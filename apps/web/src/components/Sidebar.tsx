@@ -2520,7 +2520,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       .join("\n") ?? "",
     draftIds.join("\n"),
   ].join("\0");
-  const listMotionAnimate = dragState === null && sidebarListItems.length + draftIds.length > 0;
+  const listMotionAnimate =
+    dragState === null &&
+    visibleAttentionThreads.length +
+      visibleWorkingThreads.length +
+      sidebarListItems.length +
+      draftIds.length >
+      0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
   const shelfLayoutKey = [
@@ -4299,98 +4305,77 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const readSectionLabel = isZhLocale ? "已阅" : "Read";
                     const hasTopPriorityThreads =
                       attentionThreads.length + workingThreads.length > 0;
-                    if (hasTopPriorityThreads) {
+                    if (attentionThreads.length > 0) {
                       items.push(
                         <li
-                          key="top-priority-group"
+                          key="attention-section-header"
                           data-thread-selection-safe
-                          data-testid="sidebar-top-priority-group"
-                          className="sidebar-top-priority-group mb-2 list-none overflow-hidden rounded-2xl"
+                          data-testid="sidebar-attention-header"
+                          className="relative mx-0.5 h-8 list-none"
                         >
-                          {attentionThreads.length > 0 ? (
-                            <section
-                              aria-label={attentionSectionLabel}
-                              className="px-1.5 py-1.5"
-                            >
-                              <button
-                                type="button"
-                                data-sidebar-row="shelf:attention"
-                                data-testid="sidebar-attention-shelf-toggle"
-                                aria-expanded={attentionGroupExpanded}
-                                onClick={toggleAttentionGroup}
-                                className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 text-left outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-                              >
-                                <span className="min-w-0 truncate text-2xs font-medium text-muted-foreground select-none">
-                                  {attentionSectionLabel}
-                                </span>
-                                <span className="flex shrink-0 items-center gap-1">
-                                  <span className="text-2xs font-medium text-success-foreground tabular-nums">
-                                    {attentionThreads.length}
-                                  </span>
-                                  <ChevronDownIcon
-                                    aria-hidden
-                                    className={cn(
-                                      "size-3 shrink-0 text-muted-foreground transition-transform",
-                                      !attentionGroupExpanded && "-rotate-90",
-                                    )}
-                                  />
-                                </span>
-                              </button>
-                              {visibleAttentionThreads.length > 0 ? (
-                                <ul role="presentation" className="mt-0.5 flex flex-col gap-px">
-                                  {visibleAttentionThreads.map((thread) =>
-                                    renderThreadRow(thread, "attention"),
-                                  )}
-                                </ul>
-                              ) : null}
-                            </section>
-                          ) : null}
-                          {workingThreads.length > 0 ? (
-                            <section
-                              aria-label={workingSectionLabel}
-                              className={cn(
-                                "px-1.5 py-1.5",
-                                attentionThreads.length > 0 && "border-t border-border/65",
-                              )}
-                            >
-                              <button
-                                type="button"
-                                data-sidebar-row="shelf:working"
-                                data-testid="sidebar-working-shelf-toggle"
-                                aria-expanded={workingGroupExpanded}
-                                onClick={toggleWorkingGroup}
-                                className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 text-left outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-                              >
-                                <span className="min-w-0 truncate text-2xs font-medium text-muted-foreground select-none">
-                                  {workingSectionLabel}
-                                </span>
-                                <span className="flex shrink-0 items-center gap-1">
-                                  <span className="text-2xs font-medium text-info-foreground tabular-nums">
-                                    {workingThreads.length}
-                                  </span>
-                                  <ChevronDownIcon
-                                    aria-hidden
-                                    className={cn(
-                                      "size-3 shrink-0 text-muted-foreground transition-transform",
-                                      !workingGroupExpanded && "-rotate-90",
-                                    )}
-                                  />
-                                </span>
-                              </button>
-                              {visibleWorkingThreads.length > 0 ? (
-                                <ul role="presentation" className="mt-0.5 flex flex-col gap-px">
-                                  {visibleWorkingThreads.map((thread) =>
-                                    renderThreadRow(thread, "working"),
-                                  )}
-                                </ul>
-                              ) : null}
-                            </section>
-                          ) : null}
+                          <CollapsibleSectionHeader
+                            data-sidebar-row="shelf:attention"
+                            data-testid="sidebar-attention-shelf-toggle"
+                            expanded={attentionGroupExpanded}
+                            onClick={toggleAttentionGroup}
+                            tone="emphasized"
+                            accessory={
+                              <span className="font-medium text-success-foreground tabular-nums">
+                                {attentionThreads.length}
+                              </span>
+                            }
+                          >
+                            {attentionSectionLabel}
+                          </CollapsibleSectionHeader>
                         </li>,
                       );
+                      for (const thread of visibleAttentionThreads) {
+                        items.push(renderThreadRow(thread, "attention"));
+                      }
+                    }
+                    if (workingThreads.length > 0) {
+                      items.push(
+                        <li
+                          key="working-section-header"
+                          data-thread-selection-safe
+                          data-testid="sidebar-working-header"
+                          className={cn(
+                            "relative mx-0.5 h-8 list-none",
+                            attentionThreads.length > 0 && "mt-1",
+                          )}
+                        >
+                          <CollapsibleSectionHeader
+                            data-sidebar-row="shelf:working"
+                            data-testid="sidebar-working-shelf-toggle"
+                            expanded={workingGroupExpanded}
+                            onClick={toggleWorkingGroup}
+                            tone="emphasized"
+                            accessory={
+                              <span className="font-medium text-info-foreground tabular-nums">
+                                {workingThreads.length}
+                              </span>
+                            }
+                          >
+                            {workingSectionLabel}
+                          </CollapsibleSectionHeader>
+                        </li>,
+                      );
+                      for (const thread of visibleWorkingThreads) {
+                        items.push(renderThreadRow(thread, "working"));
+                      }
                     }
                     const readCount = pinnedThreads.length + activeThreads.length;
                     if (readCount > 0 || hasProjectFolders) {
+                      if (hasTopPriorityThreads) {
+                        items.push(
+                          <li
+                            key="top-priority-divider"
+                            aria-hidden
+                            data-thread-selection-safe
+                            className="mx-2 my-1.5 h-px list-none bg-sidebar-border/65"
+                          />,
+                        );
+                      }
                       items.push(
                         <li
                           key="read-section-header"
