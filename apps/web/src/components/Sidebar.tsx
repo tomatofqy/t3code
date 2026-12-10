@@ -4153,21 +4153,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
                       );
-                      const isCard =
-                        section === "attention" ||
-                        section === "active" ||
-                        section === "pinned" ||
-                        section === "working";
+                      const isPriority = section === "attention" || section === "working";
+                      const isCard = section === "active" || section === "pinned";
                       const outline = outlines.get(threadKey);
                       const rowVariant = outline
                         ? "outline"
-                        : folderRow
-                          ? folderRowsMultiline
-                            ? "folder-multiline"
-                            : "folder"
-                          : isCard
-                            ? "card"
-                            : "slim";
+                        : isPriority
+                          ? "compact"
+                          : folderRow
+                            ? folderRowsMultiline
+                              ? "folder-multiline"
+                              : "folder"
+                            : isCard
+                              ? "card"
+                              : "slim";
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
