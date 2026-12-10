@@ -74,7 +74,6 @@ import {
 import {
   AuthOrchestrationOperateScope,
   type ContextMenuSource,
-  type EnvironmentMachineKind,
   type ScopedThreadRef,
   type ThreadGroup,
   type ThreadId,
@@ -239,13 +238,12 @@ import {
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
   resolveSidebarReorderableThreadKeys,
-  buildEnvMachineScopeItems,
+  buildEnvScopeItems,
   envScopeKey,
-  machineScopeKey,
   orderGlobalPinnedThreads,
-  parseEnvMachineScopeKeys,
+  parseEnvScopeKeys,
+  resolveEnvPinnedThreads,
   resolveScopedEnvironmentIds,
-  resolveScopedPinnedThreads,
   resolveThreadLastVisitedAt,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
@@ -257,7 +255,7 @@ import {
   useSnoozeWakeClock,
   threadShortcutContext,
   useThreadJumpHintsVisible,
-  type EnvMachineScopeItem,
+  type EnvScopeItem,
   type SidebarListItem,
   type SidebarSection,
 } from "./Sidebar.logic";
@@ -276,10 +274,7 @@ import {
   type SnoozePreset,
 } from "./Sidebar.snooze";
 import { ProjectFavicon } from "./ProjectFavicon";
-import {
-  ENVIRONMENT_MACHINE_KIND_LABELS,
-  EnvironmentMachineIcon,
-} from "./EnvironmentMachineIcon";
+import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
@@ -340,20 +335,17 @@ import {
 import {
   addEnvPinnedThreadKeys,
   addGlobalPinnedThreadKeys,
-  addMachinePinnedThreadKeys,
   clearAllCustomThreadPins,
   getCustomPinMenuCopy,
   getCustomUnpinText,
-  getEnvMachineTriggerText,
+  getEnvTriggerText,
   removeEnvPinnedThreadKeys,
   removeGlobalPinnedThreadKeys,
-  removeMachinePinnedThreadKeys,
-  togglePinnedEnvMachineScopeKey,
-  useEnvMachineScopeKeys,
+  togglePinnedEnvScopeKey,
   useEnvPinnedThreadKeys,
+  useEnvScopeKeys,
   useGlobalPinnedThreadKeys,
-  useMachinePinnedThreadKeys,
-  usePinnedEnvMachineScopeKeys,
+  usePinnedEnvScopeKeys,
 } from "../lib/globalPinnedThreads";
 import {
   draftTerminalLabel,
@@ -477,7 +469,6 @@ const TOP_ATTENTION_GROUP_EXPANDED_KEY = "t3code:sidebar:top-attention-group-exp
 const TOP_WORKING_GROUP_EXPANDED_KEY = "t3code:sidebar:top-working-group-expanded";
 const TOP_GLOBAL_PINNED_GROUP_EXPANDED_KEY = "t3code:sidebar:top-global-pinned-group-expanded";
 const ENV_PINNED_GROUP_EXPANDED_KEY = "t3code:sidebar:env-pinned-group-expanded";
-const MACHINE_PINNED_GROUP_EXPANDED_KEY = "t3code:sidebar:machine-pinned-group-expanded";
 const READ_SECTION_EXPANDED_KEY = "t3code:sidebar:read-section-expanded";
 const ALL_THREADS_SHELF_EXPANDED_KEY = "t3code:sidebar:all-threads-shelf-expanded";
 const ALL_THREADS_INITIAL_COUNT = 20;
@@ -514,7 +505,6 @@ interface SidebarThreadPartitionInput {
   readonly retainedAttentionKey: string | null;
   readonly globalPinnedKeys: readonly string[];
   readonly envPinnedKeys: readonly string[];
-  readonly machinePinnedKeys: readonly string[];
   // Snooze wakes, the queued-turn grace and the Working shelf's exit grace depend
   // on the clock, so the minute tick, the precise snooze-wake tick and the inbox
   // tracker's expiry version are inputs: a new key repartitions.
@@ -627,11 +617,6 @@ function useSidebarThreads(input: {
     true,
     Schema.Boolean,
   );
-  const [machinePinnedGroupExpanded, setMachinePinnedGroupExpanded] = useLocalStorage(
-    MACHINE_PINNED_GROUP_EXPANDED_KEY,
-    true,
-    Schema.Boolean,
-  );
   const [readSectionExpanded, setReadSectionExpanded] = useLocalStorage(
     READ_SECTION_EXPANDED_KEY,
     true,
@@ -646,8 +631,6 @@ function useSidebarThreads(input: {
   const globalPinnedKeySet = new Set(globalPinnedKeys);
   const envPinnedKeys = useEnvPinnedThreadKeys();
   const envPinnedKeySet = new Set(envPinnedKeys);
-  const machinePinnedKeys = useMachinePinnedThreadKeys();
-  const machinePinnedKeySet = new Set(machinePinnedKeys);
   const combinedScopeKey =
     projectScopeKey === null && envScopeKeyString === null
       ? null
@@ -695,7 +678,6 @@ function useSidebarThreads(input: {
     retainedAttentionKey: activeRetainedAttentionKey,
     globalPinnedKeys,
     envPinnedKeys,
-    machinePinnedKeys,
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -704,7 +686,6 @@ function useSidebarThreads(input: {
     rawAttentionKeys,
     globalPinnedThreads,
     envPinnedThreads,
-    machinePinnedThreads,
     allThreadsChronological,
     globalSettledThreadKeys,
     globalSnoozedThreadKeys,
@@ -763,9 +744,6 @@ function useSidebarThreads(input: {
   const visibleEnvPinnedThreads = envPinnedGroupExpanded
     ? envPinnedThreads
     : routeThreadOnly(envPinnedThreads, routeRowThreadKey);
-  const visibleMachinePinnedThreads = machinePinnedGroupExpanded
-    ? machinePinnedThreads
-    : routeThreadOnly(machinePinnedThreads, routeRowThreadKey);
   const visiblePinnedThreads = readSectionExpanded
     ? pinnedThreads
     : routeThreadOnly(pinnedThreads, routeRowThreadKey);
@@ -813,7 +791,6 @@ function useSidebarThreads(input: {
     ...visibleWorkingThreads,
     ...visibleGlobalPinnedThreads,
     ...visibleEnvPinnedThreads,
-    ...visibleMachinePinnedThreads,
     ...visiblePinnedThreads,
     ...(projectFolders === null
       ? visibleActiveThreads
@@ -829,7 +806,6 @@ function useSidebarThreads(input: {
     [workingThreads, "working"],
     [globalPinnedThreads, "pinned"],
     [envPinnedThreads, "pinned"],
-    [machinePinnedThreads, "pinned"],
     [pinnedThreads, "pinned"],
     [activeThreads, "active"],
     [snoozedThreads, "snoozed"],
@@ -842,13 +818,11 @@ function useSidebarThreads(input: {
     threads,
     globalPinnedKeySet,
     envPinnedKeySet,
-    machinePinnedKeySet,
     searchableThreads: [
       ...attentionThreads,
       ...workingThreads,
       ...globalPinnedThreads,
       ...envPinnedThreads,
-      ...machinePinnedThreads,
       ...pinnedThreads,
       ...activeThreads,
       ...snoozedThreads,
@@ -875,8 +849,6 @@ function useSidebarThreads(input: {
     toggleGlobalPinnedGroup: () => setGlobalPinnedGroupExpanded((value) => !value),
     envPinnedGroupExpanded,
     toggleEnvPinnedGroup: () => setEnvPinnedGroupExpanded((value) => !value),
-    machinePinnedGroupExpanded,
-    toggleMachinePinnedGroup: () => setMachinePinnedGroupExpanded((value) => !value),
     readSectionExpanded,
     toggleReadSection: () => setReadSectionExpanded((value) => !value),
     allThreadsShelfExpanded,
@@ -905,7 +877,6 @@ function useSidebarThreads(input: {
     visibleAttentionThreads,
     visibleGlobalPinnedThreads,
     visibleEnvPinnedThreads,
-    visibleMachinePinnedThreads,
     visiblePinnedThreads,
     visibleActiveThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
@@ -948,7 +919,6 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     retainedAttentionKey,
     globalPinnedKeys,
     envPinnedKeys,
-    machinePinnedKeys,
   } = input;
   const preciseNow = new Date().toISOString();
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
@@ -1061,7 +1031,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   ].filter((thread) => !topPriorityKeys.has(threadShellKey(thread)));
   const globalPinnedThreads = orderGlobalPinnedThreads(globalPinnedCandidates, globalPinnedKeys);
   for (const thread of globalPinnedThreads) topPriorityKeys.add(threadShellKey(thread));
-  // When an environment/machine filter is active, scoped env/machine pins span all projects in
+  // When an environment filter is active, scoped env pins span all projects in
   // the selected environments; otherwise they follow the active project scope.
   const scopedPinSource =
     scopedEnvironmentIds !== null
@@ -1070,14 +1040,12 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   const scopedPinCandidates = scopedPinSource.filter(
     (thread) => !topPriorityKeys.has(threadShellKey(thread)),
   );
-  const { envPinnedThreads, machinePinnedThreads } = resolveScopedPinnedThreads({
+  const envPinnedThreads = resolveEnvPinnedThreads({
     candidates: scopedPinCandidates,
     envPinnedKeys,
-    machinePinnedKeys,
     scopedEnvironmentIds,
   });
   for (const thread of envPinnedThreads) topPriorityKeys.add(threadShellKey(thread));
-  for (const thread of machinePinnedThreads) topPriorityKeys.add(threadShellKey(thread));
   const pinnedRemaining = pinnedOrdered.filter(
     (thread) => !topPriorityKeys.has(threadShellKey(thread)),
   );
@@ -1100,7 +1068,6 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     rawAttentionKeys,
     globalPinnedThreads,
     envPinnedThreads,
-    machinePinnedThreads,
     allThreadsChronological,
     globalSettledThreadKeys: new Set(globalPartition.settledThreads.map(threadShellKey)),
     globalSnoozedThreadKeys: new Set(globalPartition.snoozedThreads.map(threadShellKey)),
@@ -1444,19 +1411,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     reduceSidebarProjectScopeMenuState,
     { open: false, query: "" },
   );
-  const [envMachineScopeMenuState, dispatchEnvMachineScopeMenu] = useReducer(
+  const [envScopeMenuState, dispatchEnvScopeMenu] = useReducer(
     reduceSidebarProjectScopeMenuState,
     { open: false, query: "" },
   );
-  const [envMachineScopeKeys, setEnvMachineScopeKeys] = useEnvMachineScopeKeys();
-  const pinnedEnvMachineScopeKeys = usePinnedEnvMachineScopeKeys();
+  const [envScopeKeys, setEnvScopeKeys] = useEnvScopeKeys();
+  const pinnedEnvScopeKeys = usePinnedEnvScopeKeys();
   const projectScopeFilter = useComboboxFilter();
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
   // Safari may click after Ctrl+click opens settings; suppress that selection until the picker reopens.
   const suppressNextScopeChangeRef = useRef(false);
   const highlightedProjectScopeKeyRef = useRef<string | null>(null);
-  const highlightedEnvMachineScopeKeyRef = useRef<string | null>(null);
+  const highlightedEnvScopeKeyRef = useRef<string | null>(null);
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
@@ -1650,12 +1617,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
   const isZhLocale = locale.startsWith("zh");
-  const resolveMachineKindLabel = (kind: EnvironmentMachineKind): string => {
-    const entry = ENVIRONMENT_MACHINE_KIND_LABELS[kind];
-    return typeof entry === "string" ? entry : messages(entry);
-  };
-  const envMachineAllLabel = isZhLocale ? "全部环境" : "All environments";
-  const envMachineKindPrefix = isZhLocale ? "机型 · " : "Machine · ";
+  const envAllLabel = isZhLocale ? "全部环境" : "All environments";
   const allKnownEnvironmentIds = (() => {
     const ids = new Set<EnvironmentId>();
     for (const environment of environments) ids.add(environment.environmentId);
@@ -1667,50 +1629,44 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     environmentId,
     label: environmentLabelById.get(environmentId) ?? environmentId,
   }));
-  const rawEnvMachineScopeItems = buildEnvMachineScopeItems({
+  const rawEnvScopeItems = buildEnvScopeItems({
     environments: envScopeEntries,
     primaryEnvironmentId,
     environmentMachineById,
-    pinnedScopeKeys: pinnedEnvMachineScopeKeys,
-    machineKindLabel: resolveMachineKindLabel,
-    allLabel: envMachineAllLabel,
-    machinePrefix: envMachineKindPrefix,
+    pinnedScopeKeys: pinnedEnvScopeKeys,
+    allLabel: envAllLabel,
   });
-  const envMachineScopeItems = useOrderWhileOpen(
-    rawEnvMachineScopeItems,
+  const envScopeItems = useOrderWhileOpen(
+    rawEnvScopeItems,
     (item) => item.value,
-    envMachineScopeMenuState.open,
+    envScopeMenuState.open,
   );
-  const activeEnvMachineScopeKeys = envMachineScopeKeys.filter((key) =>
-    rawEnvMachineScopeItems.some((item) => item.value === key),
+  const activeEnvScopeKeys = envScopeKeys.filter((key) =>
+    rawEnvScopeItems.some((item) => item.value === key),
   );
   const envScopeKeyString =
-    activeEnvMachineScopeKeys.length === 0 ? null : activeEnvMachineScopeKeys.join("\n");
+    activeEnvScopeKeys.length === 0 ? null : activeEnvScopeKeys.join("\n");
   const scopedEnvironmentIds = resolveScopedEnvironmentIds({
-    scopeKeys: activeEnvMachineScopeKeys,
+    scopeKeys: activeEnvScopeKeys,
     allEnvironmentIds: allKnownEnvironmentIds,
-    environmentMachineById,
   });
-  const parsedEnvMachineScope = parseEnvMachineScopeKeys(activeEnvMachineScopeKeys);
-  const toggleEnvMachineScopeKey = (key: string) =>
-    setEnvMachineScopeKeys((current) =>
+  const selectedEnvIds = parseEnvScopeKeys(activeEnvScopeKeys);
+  const toggleEnvScopeKey = (key: string) =>
+    setEnvScopeKeys((current) =>
       current.includes(key) ? current.filter((candidate) => candidate !== key) : [...current, key],
     );
-  const selectedEnvMachineScopeItem =
-    activeEnvMachineScopeKeys.length > 1
+  const selectedEnvScopeItem =
+    activeEnvScopeKeys.length > 1
       ? null
-      : (envMachineScopeItems.find(
-          (item) => item.value === (activeEnvMachineScopeKeys[0] ?? "all"),
-        ) ?? envMachineScopeItems.find((item) => item.value === "all")!);
-  const filteredEnvMachineScopeItems = envMachineScopeMenuState.query.trim()
-    ? envMachineScopeItems.filter(
+      : (envScopeItems.find((item) => item.value === (activeEnvScopeKeys[0] ?? "all")) ??
+        envScopeItems.find((item) => item.value === "all")!);
+  const filteredEnvScopeItems = envScopeMenuState.query.trim()
+    ? envScopeItems.filter(
         (item) =>
           item.value === "all" ||
-          projectScopeFilter.contains(item, envMachineScopeMenuState.query, (candidate) =>
-            candidate.kind === "env" ? `${candidate.label} ${candidate.subtitle}` : candidate.label,
-          ),
+          projectScopeFilter.contains(item, envScopeMenuState.query, (candidate) => candidate.label),
       )
-    : envMachineScopeItems;
+    : envScopeItems;
   const searchEnvironmentIds =
     scopedEnvironmentIds === null
       ? connectedEnvironmentIds
@@ -1833,11 +1789,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     attentionThreads,
     globalPinnedThreads,
     envPinnedThreads,
-    machinePinnedThreads,
     allThreadsChronological,
     globalPinnedKeySet,
     envPinnedKeySet,
-    machinePinnedKeySet,
     pinnedThreads,
     draggableThreadKeys,
     activeThreads,
@@ -1863,8 +1817,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleGlobalPinnedGroup,
     envPinnedGroupExpanded,
     toggleEnvPinnedGroup,
-    machinePinnedGroupExpanded,
-    toggleMachinePinnedGroup,
     readSectionExpanded,
     toggleReadSection,
     allThreadsShelfExpanded,
@@ -1881,7 +1833,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleAttentionThreads,
     visibleGlobalPinnedThreads,
     visibleEnvPinnedThreads,
-    visibleMachinePinnedThreads,
     visiblePinnedThreads,
     visibleActiveThreads,
     orderedThreadKeys: allOrderedThreadKeys,
@@ -2059,7 +2010,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const globalVisibleThreadByKeyRef = useRef(globalVisibleThreadByKey);
   const globalPinnedKeySetRef = useRef(globalPinnedKeySet);
   const envPinnedKeySetRef = useRef(envPinnedKeySet);
-  const machinePinnedKeySetRef = useRef(machinePinnedKeySet);
 
   const { draftIds, routeDraftComposer } = useSidebarDrafts(
     scopedProjectKeys,
@@ -2549,7 +2499,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     globalVisibleThreadByKeyRef.current = globalVisibleThreadByKey;
     globalPinnedKeySetRef.current = globalPinnedKeySet;
     envPinnedKeySetRef.current = envPinnedKeySet;
-    machinePinnedKeySetRef.current = machinePinnedKeySet;
     sectionByThreadKeyRef.current = sectionByThreadKey;
   });
   const startActionSweep = useStableCallback(
@@ -2677,15 +2626,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     removeEnvPinnedThreadKeys([scopedThreadKey(threadRef)]);
   };
   const attemptEnvUnpinStable = useStableCallback(attemptEnvUnpin);
-  const attemptMachinePin = (threadRef: ScopedThreadRef) => {
-    const key = scopedThreadKey(threadRef);
-    addMachinePinnedThreadKeys([key]);
-    wakeOrUnsettleIfNeeded(threadRef, key);
-  };
-  const attemptMachineUnpin = (threadRef: ScopedThreadRef) => {
-    removeMachinePinnedThreadKeys([scopedThreadKey(threadRef)]);
-  };
-  const attemptMachineUnpinStable = useStableCallback(attemptMachineUnpin);
   const pinThreadGroup = useStableCallback((outlineId: string) => {
     const outline = groupOutlines.get(outlineId);
     if (!outline) return;
@@ -2768,7 +2708,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     attentionThreads.length +
       globalPinnedThreads.length +
       envPinnedThreads.length +
-      machinePinnedThreads.length +
       pinnedThreads.length +
       activeThreads.length +
       workingThreads.length +
@@ -2810,7 +2749,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       attentionThreads.length +
         globalPinnedThreads.length +
         envPinnedThreads.length +
-        machinePinnedThreads.length +
         pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
@@ -2879,7 +2817,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleWorkingThreads.map(threadShellKey).join(","),
     visibleGlobalPinnedThreads.map(threadShellKey).join(","),
     visibleEnvPinnedThreads.map(threadShellKey).join(","),
-    visibleMachinePinnedThreads.map(threadShellKey).join(","),
     sidebarListItemsKey,
     visibleAllThreads.map(threadShellKey).join(","),
     projectFolders
@@ -2896,7 +2833,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       visibleWorkingThreads.length +
       visibleGlobalPinnedThreads.length +
       visibleEnvPinnedThreads.length +
-      visibleMachinePinnedThreads.length +
       visibleAllThreads.length +
       sidebarListItems.length +
       draftIds.length >
@@ -2908,7 +2844,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     workingGroupExpanded,
     globalPinnedGroupExpanded,
     envPinnedGroupExpanded,
-    machinePinnedGroupExpanded,
     readSectionExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
@@ -3685,32 +3620,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const isPinned = thread.pinnedAt != null;
         const isGlobalPinned = globalPinnedKeySetRef.current.has(threadKey);
         const isEnvPinned = envPinnedKeySetRef.current.has(threadKey);
-        const isMachinePinned = machinePinnedKeySetRef.current.has(threadKey);
         const threadEnvLabel =
           environmentLabelById.get(thread.environmentId) ?? thread.environmentId;
-        const threadMachineKind = environmentMachineById.get(thread.environmentId) ?? "server";
-        const threadMachineLabel = resolveMachineKindLabel(threadMachineKind);
         const threadEnvScopeKey = envScopeKey(thread.environmentId);
-        const threadMachineScopeKey = machineScopeKey(threadMachineKind);
         const pinCopy = getCustomPinMenuCopy({
           isZh: isZhLocale,
           envName: threadEnvLabel,
-          machineName: threadMachineLabel,
         });
         const globalPinLabels = { pin: pinCopy.globalPin, unpin: pinCopy.globalUnpin };
-        const envMachinePin = {
-          submenuLabel: pinCopy.envMachinePinSubmenu,
-          envLabel: pinCopy.envPinItem,
+        const envPin = {
+          pinLabel: pinCopy.envPin,
+          unpinLabel: pinCopy.envUnpin,
           isEnvPinned,
-          machineLabel: pinCopy.machinePinItem,
-          isMachinePinned,
         };
-        const envMachineFilter = {
-          submenuLabel: pinCopy.envMachineFilterSubmenu,
-          envLabel: pinCopy.envFilterItem,
-          isEnvActive: activeEnvMachineScopeKeys.includes(threadEnvScopeKey),
-          machineLabel: pinCopy.machineFilterItem,
-          isMachineActive: activeEnvMachineScopeKeys.includes(threadMachineScopeKey),
+        const envFilter = {
+          onLabel: pinCopy.envFilterOn,
+          offLabel: pinCopy.envFilterOff,
+          isActive: activeEnvScopeKeys.includes(threadEnvScopeKey),
         };
         const snoozePresets = resolveSnoozePresets(
           new Date(),
@@ -3749,8 +3675,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               isPinned,
               isGlobalPinned,
               globalPinLabels,
-              envMachinePin,
-              envMachineFilter,
+              envPin,
+              envFilter,
               isSettled,
               autoSettleEnabled: thread.autoSettleDisabledAt == null,
               isSnoozed,
@@ -3883,20 +3809,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             if (isEnvPinned) attemptEnvUnpin(threadRef);
             else attemptEnvPin(threadRef);
             return;
-          case "machine-pin":
-            if (isMachinePinned) attemptMachineUnpin(threadRef);
-            else attemptMachinePin(threadRef);
-            return;
           case "filter-by-environment":
-            setEnvMachineScopeKeys((current) =>
+            setEnvScopeKeys((current) =>
               current.length === 1 && current[0] === threadEnvScopeKey ? [] : [threadEnvScopeKey],
-            );
-            return;
-          case "filter-by-machine":
-            setEnvMachineScopeKeys((current) =>
-              current.length === 1 && current[0] === threadMachineScopeKey
-                ? []
-                : [threadMachineScopeKey],
             );
             return;
           case "turn-into-project": {
@@ -4171,30 +4086,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? shortcutLabelForCommand(keybindings, "chat.newLocal")
       : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
-  const envMachineTriggerLabel = getEnvMachineTriggerText({
+  const envTriggerLabel = getEnvTriggerText({
     isZh: isZhLocale,
-    activeNames: activeEnvMachineScopeKeys.map(
-      (key) => rawEnvMachineScopeItems.find((item) => item.value === key)?.label ?? key,
+    activeNames: activeEnvScopeKeys.map(
+      (key) => rawEnvScopeItems.find((item) => item.value === key)?.label ?? key,
     ),
   });
-  const envMachineSearchPlaceholder = isZhLocale
-    ? "搜索环境或机型..."
-    : "Search environments or machines...";
-  const envMachineEmptyText = isZhLocale
-    ? "没有匹配的环境或机型。"
-    : "No matching environments or machines.";
-  const envMachineEmptyThreadsText =
+  const envSearchPlaceholder = isZhLocale ? "搜索环境..." : "Search environments...";
+  const envEmptyText = isZhLocale ? "没有匹配的环境。" : "No matching environments.";
+  const envEmptyThreadsText =
     settledCount > 0
       ? isZhLocale
-        ? "当前环境 / 机型筛选下暂无活跃会话"
-        : "No active threads in this environment / machine filter"
+        ? "当前环境下暂无活跃会话"
+        : "No active threads in this environment"
       : isZhLocale
-        ? "当前环境 / 机型筛选下暂无会话"
-        : "No threads in this environment / machine filter yet";
+        ? "当前环境下暂无会话"
+        : "No threads in this environment yet";
   const clearAllFiltersLabel = isZhLocale ? "显示全部" : "Show all";
-  const activeEnvMachineTriggerItems = activeEnvMachineScopeKeys.flatMap((key) => {
-    const match = rawEnvMachineScopeItems.find((item) => item.value === key);
-    return match && match.kind !== "all" ? [match] : [];
+  const activeEnvTriggerItems = activeEnvScopeKeys.flatMap((key) => {
+    const match = rawEnvScopeItems.find((item) => item.value === key);
+    return match && match.kind === "env" ? [match] : [];
   });
   return (
     <SidebarFolderDrop>
@@ -4209,56 +4120,56 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               environmentScope={
                 allKnownEnvironmentIds.size > 0 ? (
                   <Combobox
-                    items={envMachineScopeItems}
-                    filteredItems={filteredEnvMachineScopeItems}
+                    items={envScopeItems}
+                    filteredItems={filteredEnvScopeItems}
                     autoHighlight
                     itemToStringLabel={(item) => item.label}
                     isItemEqualToValue={(a, b) => a.value === b.value}
-                    open={envMachineScopeMenuState.open}
+                    open={envScopeMenuState.open}
                     onOpenChange={(open, eventDetails) => {
                       if (eventDetails.isCanceled) return;
-                      dispatchEnvMachineScopeMenu({ type: "open-changed", open });
+                      dispatchEnvScopeMenu({ type: "open-changed", open });
                     }}
                     onItemHighlighted={(item) => {
-                      highlightedEnvMachineScopeKeyRef.current = item?.value ?? null;
+                      highlightedEnvScopeKeyRef.current = item?.value ?? null;
                     }}
-                    value={selectedEnvMachineScopeItem}
+                    value={selectedEnvScopeItem}
                     onValueChange={(item, eventDetails) => {
                       if (!item) return;
                       if (item.value === "all") {
-                        setEnvMachineScopeKeys([]);
+                        setEnvScopeKeys([]);
                       } else if (
                         eventDetails.event instanceof MouseEvent &&
                         eventDetails.event.shiftKey
                       ) {
                         eventDetails.cancel();
-                        toggleEnvMachineScopeKey(item.value);
+                        toggleEnvScopeKey(item.value);
                       } else {
-                        setEnvMachineScopeKeys([item.value]);
+                        setEnvScopeKeys([item.value]);
                       }
                     }}
                   >
                     <ComboboxTrigger
                       render={
                         <SidebarHeaderIconButton
-                          label={envMachineTriggerLabel}
-                          data-testid="sidebar-env-machine-scope-trigger"
+                          label={envTriggerLabel}
+                          data-testid="sidebar-env-scope-trigger"
                         />
                       }
                     >
-                      {activeEnvMachineTriggerItems.length > 1 ? (
+                      {activeEnvTriggerItems.length > 1 ? (
                         <span className="relative flex shrink-0 items-center text-primary">
                           <EnvironmentMachineIcon
-                            kind={activeEnvMachineTriggerItems[0]!.machineKind}
+                            kind={activeEnvTriggerItems[0]!.machineKind}
                             className="size-4"
                           />
                           <span className="pointer-events-none absolute -right-1.5 -bottom-1 grid min-w-3.5 place-items-center rounded-full bg-primary px-0.5 text-3xs leading-3.5 font-medium text-primary-foreground tabular-nums ring-2 ring-sidebar">
-                            {activeEnvMachineTriggerItems.length}
+                            {activeEnvTriggerItems.length}
                           </span>
                         </span>
-                      ) : activeEnvMachineTriggerItems[0] ? (
+                      ) : activeEnvTriggerItems[0] ? (
                         <EnvironmentMachineIcon
-                          kind={activeEnvMachineTriggerItems[0].machineKind}
+                          kind={activeEnvTriggerItems[0].machineKind}
                           className="size-4 text-primary"
                         />
                       ) : (
@@ -4273,9 +4184,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       render={<TooltipScrollDismissArea holdPositionOnExit />}
                     >
                       <ComboboxSearchInput
-                        aria-label={envMachineSearchPlaceholder}
-                        placeholder={envMachineSearchPlaceholder}
-                        value={envMachineScopeMenuState.query}
+                        aria-label={envSearchPlaceholder}
+                        placeholder={envSearchPlaceholder}
+                        value={envScopeMenuState.query}
                         onKeyDown={(event) => {
                           if (
                             event.defaultPrevented ||
@@ -4284,7 +4195,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           ) {
                             return;
                           }
-                          const scopeKey = highlightedEnvMachineScopeKeyRef.current;
+                          const scopeKey = highlightedEnvScopeKeyRef.current;
                           if (
                             scopeKey &&
                             scopeKey !== "all" &&
@@ -4292,7 +4203,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           ) {
                             event.preventDefault();
                             event.stopPropagation();
-                            togglePinnedEnvMachineScopeKey(scopeKey);
+                            togglePinnedEnvScopeKey(scopeKey);
                             return;
                           }
                           if (event.ctrlKey || event.altKey || event.metaKey) return;
@@ -4303,23 +4214,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             scopeKey !== "all"
                           ) {
                             event.preventDefault();
-                            toggleEnvMachineScopeKey(scopeKey);
+                            toggleEnvScopeKey(scopeKey);
                           }
                         }}
                         onChange={(event) =>
-                          dispatchEnvMachineScopeMenu({
+                          dispatchEnvScopeMenu({
                             type: "query-changed",
                             query: event.target.value,
                           })
                         }
                       />
-                      <ComboboxEmpty>{envMachineEmptyText}</ComboboxEmpty>
+                      <ComboboxEmpty>{envEmptyText}</ComboboxEmpty>
                       <ComboboxList aria-multiselectable>
-                        {(item: EnvMachineScopeItem) => {
+                        {(item: EnvScopeItem) => {
                           const isSelected =
                             item.kind === "all"
-                              ? activeEnvMachineScopeKeys.length === 0
-                              : activeEnvMachineScopeKeys.includes(item.value);
+                              ? activeEnvScopeKeys.length === 0
+                              : activeEnvScopeKeys.includes(item.value);
                           return (
                             <ComboboxItem
                               key={item.value}
@@ -4340,20 +4251,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </ProjectScopeRowIcon>
                               <span className="min-w-0 truncate text-sm">{item.label}</span>
                               {item.kind === "env" ? (
-                                <span className="shrink-0 text-2xs text-muted-foreground">
-                                  {item.subtitle}
-                                </span>
-                              ) : item.kind === "machine" ? (
-                                <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-                                  {item.count}
-                                </span>
-                              ) : null}
-                              {item.kind !== "all" ? (
                                 <ProjectPinButton
                                   name={item.label}
                                   pinned={item.pinned}
                                   shortcutLabel={shortcutLabelForCommand(keybindings, "thread.pin")}
-                                  onToggle={() => togglePinnedEnvMachineScopeKey(item.value)}
+                                  onToggle={() => togglePinnedEnvScopeKey(item.value)}
                                 />
                               ) : (
                                 <span className="ml-auto size-7 shrink-0 sm:size-6" />
@@ -4736,11 +4638,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 </>
               ) : scopedEnvironmentIds !== null ? (
                 <>
-                  <span>{envMachineEmptyThreadsText}</span>
+                  <span>{envEmptyThreadsText}</span>
                   <button
                     type="button"
                     onClick={() => {
-                      setEnvMachineScopeKeys([]);
+                      setEnvScopeKeys([]);
                       setProjectScopeKeys([]);
                     }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
@@ -4814,19 +4716,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const renderedUpperThreadKeys = new Set<string>();
                     const resolveCustomPinInfo = (
                       thread: EnvironmentThreadShell,
-                      preferredKind?: "global" | "env" | "machine",
+                      preferredKind?: "global" | "env",
                     ): {
-                      readonly tone: "global" | "env" | "machine" | undefined;
+                      readonly tone: "global" | "env" | undefined;
                       readonly unpinLabel: string | undefined;
                       readonly onUnpin: (threadRef: ScopedThreadRef) => void;
                     } => {
                       const key = threadShellKey(thread);
                       const envLabel =
                         environmentLabelById.get(thread.environmentId) ?? thread.environmentId;
-                      const machineKind =
-                        environmentMachineById.get(thread.environmentId) ?? "server";
-                      const machineLabel = resolveMachineKindLabel(machineKind);
-                      const checkKind = (kind: "global" | "env" | "machine") => {
+                      const checkKind = (kind: "global" | "env") => {
                         if (kind === "global" && globalPinnedKeySet.has(key)) {
                           return {
                             tone: "global" as const,
@@ -4849,25 +4748,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             onUnpin: attemptEnvUnpinStable,
                           };
                         }
-                        if (kind === "machine" && machinePinnedKeySet.has(key)) {
-                          return {
-                            tone: "machine" as const,
-                            unpinLabel: getCustomUnpinText({
-                              isZh: isZhLocale,
-                              kind: "machine",
-                              targetName: machineLabel,
-                            }),
-                            onUnpin: attemptMachineUnpinStable,
-                          };
-                        }
                         return null;
                       };
-                      const order: ReadonlyArray<"global" | "env" | "machine"> =
-                        preferredKind === "env"
-                          ? ["env", "machine", "global"]
-                          : preferredKind === "machine"
-                            ? ["machine", "env", "global"]
-                            : ["global", "env", "machine"];
+                      const order: ReadonlyArray<"global" | "env"> =
+                        preferredKind === "env" ? ["env", "global"] : ["global", "env"];
                       for (const kind of order) {
                         const match = checkKind(kind);
                         if (match) return match;
@@ -4882,7 +4766,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         readonly navigationParent: string;
                         readonly variantAction: SidebarSweepAction;
                         readonly variant: "card" | "slim";
-                        readonly preferredPinKind?: "global" | "env" | "machine";
+                        readonly preferredPinKind?: "global" | "env";
                         readonly allowReveal?: boolean;
                       },
                     ) => {
@@ -5248,14 +5132,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                     }
                     const singleFilteredEnvId =
-                      parsedEnvMachineScope.environmentIds.size === 1 &&
-                      parsedEnvMachineScope.machineKinds.size === 0
-                        ? ([...parsedEnvMachineScope.environmentIds][0] as EnvironmentId)
-                        : null;
-                    const singleFilteredMachineKind =
-                      parsedEnvMachineScope.machineKinds.size === 1 &&
-                      parsedEnvMachineScope.environmentIds.size === 0
-                        ? [...parsedEnvMachineScope.machineKinds][0]!
+                      selectedEnvIds.size === 1
+                        ? ([...selectedEnvIds][0] as EnvironmentId)
                         : null;
                     const envPinnedSectionLabel =
                       singleFilteredEnvId !== null
@@ -5265,16 +5143,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         : isZhLocale
                           ? "环境置顶"
                           : "Environment pinned";
-                    const machinePinnedSectionLabel =
-                      singleFilteredMachineKind !== null
-                        ? isZhLocale
-                          ? `机型置顶 · ${resolveMachineKindLabel(singleFilteredMachineKind)}`
-                          : `Machine pinned · ${resolveMachineKindLabel(singleFilteredMachineKind)}`
-                        : isZhLocale
-                          ? "机型置顶"
-                          : "Machine pinned";
-                    const hasScopedPins =
-                      envPinnedThreads.length + machinePinnedThreads.length > 0;
+                    const hasScopedPins = envPinnedThreads.length > 0;
                     const readCount = pinnedThreads.length + activeThreads.length;
                     if (
                       hasTopPriorityThreads &&
@@ -5323,47 +5192,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             variantAction: "settle",
                             variant: "card",
                             preferredPinKind: "env",
-                          }),
-                        );
-                      }
-                    }
-                    if (machinePinnedThreads.length > 0) {
-                      items.push(
-                        <li
-                          key="machine-pinned-section-header"
-                          data-thread-selection-safe
-                          data-testid="sidebar-machine-pinned-header"
-                          className={cn(
-                            "relative mx-0.5 h-8 list-none",
-                            envPinnedThreads.length > 0 && "mt-1",
-                          )}
-                        >
-                          <CollapsibleSectionHeader
-                            data-sidebar-row="shelf:machine-pinned"
-                            data-testid="sidebar-machine-pinned-shelf-toggle"
-                            expanded={machinePinnedGroupExpanded}
-                            onClick={toggleMachinePinnedGroup}
-                            tone="emphasized"
-                            accessory={
-                              <span className="font-medium text-warning-foreground tabular-nums">
-                                {machinePinnedThreads.length}
-                              </span>
-                            }
-                          >
-                            {machinePinnedSectionLabel}
-                          </CollapsibleSectionHeader>
-                        </li>,
-                      );
-                      for (const thread of visibleMachinePinnedThreads) {
-                        const threadKey = threadShellKey(thread);
-                        renderedUpperThreadKeys.add(threadKey);
-                        items.push(
-                          renderStaticRow(thread, {
-                            reactKey: `machine-pinned:${threadKey}`,
-                            navigationParent: "shelf:machine-pinned",
-                            variantAction: "settle",
-                            variant: "card",
-                            preferredPinKind: "machine",
                           }),
                         );
                       }

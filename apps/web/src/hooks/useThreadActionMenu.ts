@@ -39,15 +39,12 @@ import { getActiveLocale, m } from "../i18n/messages";
 import {
   addEnvPinnedThreadKeys,
   addGlobalPinnedThreadKeys,
-  addMachinePinnedThreadKeys,
   clearAllCustomThreadPins,
   getCustomPinMenuCopy,
   isThreadEnvPinned,
   isThreadGloballyPinned,
-  isThreadMachinePinned,
   removeEnvPinnedThreadKeys,
   removeGlobalPinnedThreadKeys,
-  removeMachinePinnedThreadKeys,
 } from "../lib/globalPinnedThreads";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -164,13 +161,10 @@ export function useThreadActionMenu(input: {
     const globalPinLabels = { pin: pinCopy.globalPin, unpin: pinCopy.globalUnpin };
     const isGlobalPinned = isThreadGloballyPinned(threadKey);
     const isEnvPinned = isThreadEnvPinned(threadKey);
-    const isMachinePinned = isThreadMachinePinned(threadKey);
-    const envMachinePin = {
-      submenuLabel: pinCopy.envMachinePinSubmenu,
-      envLabel: pinCopy.envPinItem,
+    const envPin = {
+      pinLabel: pinCopy.envPin,
+      unpinLabel: pinCopy.envUnpin,
       isEnvPinned,
-      machineLabel: pinCopy.machinePinItem,
-      isMachinePinned,
     };
     const items = buildThreadActionMenuItems({
       canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
@@ -183,7 +177,7 @@ export function useThreadActionMenu(input: {
       isPinned: thread.pinnedAt != null,
       isGlobalPinned,
       globalPinLabels,
-      envMachinePin,
+      envPin,
       isSettled: supports.settlement && thread.settledOverride === "settled",
       autoSettleEnabled: thread.autoSettleDisabledAt == null,
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
@@ -327,23 +321,6 @@ export function useThreadActionMenu(input: {
             removeEnvPinnedThreadKeys([threadKey]);
           } else {
             addEnvPinnedThreadKeys([threadKey]);
-            if (supports.settlement && thread.settledOverride === "settled") {
-              await reportFailure(m(msg("Failed to un-settle thread")), () =>
-                unsettleThread(threadRef),
-              );
-            } else if (
-              supports.snooze &&
-              effectiveSnoozed(thread, { now: new Date().toISOString() })
-            ) {
-              await reportFailure(m(msg("Failed to wake thread")), () => unsnoozeThread(threadRef));
-            }
-          }
-          return;
-        case "machine-pin":
-          if (isMachinePinned) {
-            removeMachinePinnedThreadKeys([threadKey]);
-          } else {
-            addMachinePinnedThreadKeys([threadKey]);
             if (supports.settlement && thread.settledOverride === "settled") {
               await reportFailure(m(msg("Failed to un-settle thread")), () =>
                 unsettleThread(threadRef),

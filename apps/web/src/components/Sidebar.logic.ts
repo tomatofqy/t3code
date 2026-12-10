@@ -1332,57 +1332,39 @@ export function orderGlobalPinnedThreads<
 }
 
 const ENV_SCOPE_KEY_PREFIX = "env:";
-const MACHINE_SCOPE_KEY_PREFIX = "machine:";
 
 export function envScopeKey(environmentId: EnvironmentId): string {
   return `${ENV_SCOPE_KEY_PREFIX}${environmentId}`;
 }
 
-export function machineScopeKey(kind: EnvironmentMachineKind): string {
-  return `${MACHINE_SCOPE_KEY_PREFIX}${kind}`;
-}
-
-export function parseEnvMachineScopeKeys(scopeKeys: readonly string[]): {
-  readonly environmentIds: ReadonlySet<string>;
-  readonly machineKinds: ReadonlySet<EnvironmentMachineKind>;
-} {
+export function parseEnvScopeKeys(scopeKeys: readonly string[]): ReadonlySet<string> {
   const environmentIds = new Set<string>();
-  const machineKinds = new Set<EnvironmentMachineKind>();
   for (const key of scopeKeys) {
     if (key.startsWith(ENV_SCOPE_KEY_PREFIX)) {
       const id = key.slice(ENV_SCOPE_KEY_PREFIX.length);
       if (id.length > 0) environmentIds.add(id);
-    } else if (key.startsWith(MACHINE_SCOPE_KEY_PREFIX)) {
-      const kind = key.slice(MACHINE_SCOPE_KEY_PREFIX.length) as EnvironmentMachineKind;
-      if (kind.length > 0) machineKinds.add(kind);
     }
   }
-  return { environmentIds, machineKinds };
+  return environmentIds;
 }
 
 export function resolveScopedEnvironmentIds(input: {
   readonly scopeKeys: readonly string[];
   readonly allEnvironmentIds: Iterable<EnvironmentId>;
-  readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
 }): ReadonlySet<EnvironmentId> | null {
   if (input.scopeKeys.length === 0) return null;
-  const { environmentIds, machineKinds } = parseEnvMachineScopeKeys(input.scopeKeys);
-  if (environmentIds.size === 0 && machineKinds.size === 0) return null;
+  const selectedIds = parseEnvScopeKeys(input.scopeKeys);
+  if (selectedIds.size === 0) return null;
   const matched = new Set<EnvironmentId>();
   for (const environmentId of input.allEnvironmentIds) {
-    if (environmentIds.has(environmentId)) {
-      matched.add(environmentId);
-      continue;
-    }
-    const kind = input.environmentMachineById.get(environmentId) ?? "server";
-    if (machineKinds.has(kind)) {
+    if (selectedIds.has(environmentId)) {
       matched.add(environmentId);
     }
   }
   return matched;
 }
 
-export type EnvMachineScopeItem =
+export type EnvScopeItem =
   | {
       readonly value: "all";
       readonly kind: "all";
@@ -1394,19 +1376,10 @@ export type EnvMachineScopeItem =
       readonly environmentId: EnvironmentId;
       readonly machineKind: EnvironmentMachineKind;
       readonly label: string;
-      readonly subtitle: string;
-      readonly pinned: boolean;
-    }
-  | {
-      readonly value: string;
-      readonly kind: "machine";
-      readonly machineKind: EnvironmentMachineKind;
-      readonly label: string;
-      readonly count: number;
       readonly pinned: boolean;
     };
 
-export function buildEnvMachineScopeItems(input: {
+export function buildEnvScopeItems(input: {
   readonly environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly label: string;
@@ -1414,14 +1387,12 @@ export function buildEnvMachineScopeItems(input: {
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
   readonly pinnedScopeKeys: readonly string[];
-  readonly machineKindLabel: (kind: EnvironmentMachineKind) => string;
   readonly allLabel: string;
-  readonly machinePrefix: string;
-}): ReadonlyArray<EnvMachineScopeItem> {
+}): ReadonlyArray<EnvScopeItem> {
   const pinnedOrder = new Map(input.pinnedScopeKeys.map((key, index) => [key, index] as const));
   const pinRank = (key: string) => pinnedOrder.get(key) ?? Number.MAX_SAFE_INTEGER;
 
-  const envItems: Array<Extract<EnvMachineScopeItem, { kind: "env" }>> = input.environments.map(
+  const envItems: Array<Extract<EnvScopeItem, { kind: "env" }>> = input.environments.map(
     (environment) => {
       const value = envScopeKey(environment.environmentId);
       const machineKind = input.environmentMachineById.get(environment.environmentId) ?? "server";
@@ -1431,7 +1402,6 @@ export function buildEnvMachineScopeItems(input: {
         environmentId: environment.environmentId,
         machineKind,
         label: environment.label,
-        subtitle: input.machineKindLabel(machineKind),
         pinned: pinnedOrder.has(value),
       };
     },
@@ -1445,63 +1415,24 @@ export function buildEnvMachineScopeItems(input: {
     return left.label.localeCompare(right.label);
   });
 
-  const countByKind = new Map<EnvironmentMachineKind, number>();
-  for (const item of envItems) {
-    countByKind.set(item.machineKind, (countByKind.get(item.machineKind) ?? 0) + 1);
-  }
-  const machineItems: Array<Extract<EnvMachineScopeItem, { kind: "machine" }>> = [
-    ...countByKind.entries(),
-  ].map(([machineKind, count]) => {
-    const value = machineScopeKey(machineKind);
-    return {
-      value,
-      kind: "machine",
-      machineKind,
-      label: `${input.machinePrefix}${input.machineKindLabel(machineKind)}`,
-      count,
-      pinned: pinnedOrder.has(value),
-    };
-  });
-  machineItems.sort((left, right) => {
-    const pinDiff = pinRank(left.value) - pinRank(right.value);
-    if (pinDiff !== 0) return pinDiff;
-    if (right.count !== left.count) return right.count - left.count;
-    return left.label.localeCompare(right.label);
-  });
-
-  return [{ value: "all", kind: "all", label: input.allLabel }, ...envItems, ...machineItems];
+  return [{ value: "all", kind: "all", label: input.allLabel }, ...envItems];
 }
 
-export function resolveScopedPinnedThreads<
+export function resolveEnvPinnedThreads<
   T extends Pick<SidebarThreadSummary, "id" | "environmentId">,
 >(input: {
   readonly candidates: readonly T[];
   readonly envPinnedKeys: readonly string[];
-  readonly machinePinnedKeys: readonly string[];
   readonly scopedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
-}): {
-  readonly envPinnedThreads: T[];
-  readonly machinePinnedThreads: T[];
-} {
-  if (input.candidates.length === 0) {
-    return { envPinnedThreads: [], machinePinnedThreads: [] };
-  }
+}): T[] {
+  if (input.candidates.length === 0 || input.envPinnedKeys.length === 0) return [];
   const scoped =
     input.scopedEnvironmentIds === null
       ? input.candidates
       : input.candidates.filter((thread) =>
           input.scopedEnvironmentIds!.has(thread.environmentId),
         );
-  const envPinnedThreads = orderGlobalPinnedThreads(scoped, input.envPinnedKeys);
-  const envKeys = new Set(
-    envPinnedThreads.map((thread) =>
-      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
-    ),
-  );
-  const machinePinnedThreads = orderGlobalPinnedThreads(scoped, input.machinePinnedKeys).filter(
-    (thread) => !envKeys.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
-  );
-  return { envPinnedThreads, machinePinnedThreads };
+  return orderGlobalPinnedThreads(scoped, input.envPinnedKeys);
 }
 
 export function resolveThreadStatusPill(input: {

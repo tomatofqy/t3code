@@ -15,12 +15,8 @@ export type ThreadActionMenuId =
   | "unpin"
   | "global-pin"
   | "global-unpin"
-  | "env-machine-pin"
   | "env-pin"
-  | "machine-pin"
-  | "env-machine-filter"
   | "filter-by-environment"
-  | "filter-by-machine"
   | "settle"
   | "unsettle"
   | "auto-settle"
@@ -132,19 +128,15 @@ export interface ThreadActionMenuState {
     readonly pin: string;
     readonly unpin: string;
   };
-  readonly envMachinePin?: {
-    readonly submenuLabel: string;
-    readonly envLabel: string;
+  readonly envPin?: {
+    readonly pinLabel: string;
+    readonly unpinLabel: string;
     readonly isEnvPinned: boolean;
-    readonly machineLabel: string;
-    readonly isMachinePinned: boolean;
   };
-  readonly envMachineFilter?: {
-    readonly submenuLabel: string;
-    readonly envLabel: string;
-    readonly isEnvActive: boolean;
-    readonly machineLabel: string;
-    readonly isMachineActive: boolean;
+  readonly envFilter?: {
+    readonly onLabel: string;
+    readonly offLabel: string;
+    readonly isActive: boolean;
   };
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
@@ -181,12 +173,8 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "project-settings",
     "global-pin",
     "global-unpin",
-    "env-machine-pin",
     "env-pin",
-    "machine-pin",
-    "env-machine-filter",
     "filter-by-environment",
-    "filter-by-machine",
     "mark-unread",
     "share-guest",
     "copy",
@@ -309,24 +297,12 @@ export function buildThreadActionMenuItems(
             : { id: "global-pin" as const, label: state.globalPinLabels.pin, icon: "pin" },
         ]
       : []),
-    ...(state.envMachinePin
+    ...(state.envPin
       ? [
           {
-            id: "env-machine-pin" as const,
-            label: state.envMachinePin.submenuLabel,
-            icon: "pin",
-            children: [
-              {
-                id: "env-pin" as const,
-                label: state.envMachinePin.envLabel,
-                checked: state.envMachinePin.isEnvPinned,
-              },
-              {
-                id: "machine-pin" as const,
-                label: state.envMachinePin.machineLabel,
-                checked: state.envMachinePin.isMachinePinned,
-              },
-            ],
+            id: "env-pin" as const,
+            label: state.envPin.isEnvPinned ? state.envPin.unpinLabel : state.envPin.pinLabel,
+            icon: state.envPin.isEnvPinned ? "pin-off" : "pin",
           },
         ]
       : []),
@@ -425,24 +401,12 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.envMachineFilter
+    ...(state.envFilter
       ? [
           {
-            id: "env-machine-filter" as const,
-            label: state.envMachineFilter.submenuLabel,
+            id: "filter-by-environment" as const,
+            label: state.envFilter.isActive ? state.envFilter.offLabel : state.envFilter.onLabel,
             icon: "server",
-            children: [
-              {
-                id: "filter-by-environment" as const,
-                label: state.envMachineFilter.envLabel,
-                checked: state.envMachineFilter.isEnvActive,
-              },
-              {
-                id: "filter-by-machine" as const,
-                label: state.envMachineFilter.machineLabel,
-                checked: state.envMachineFilter.isMachineActive,
-              },
-            ],
           },
         ]
       : []),

@@ -34,14 +34,13 @@ import {
   groupSidebarThreadsByProject,
   threadGroupDestinations,
   withoutRemovedCheckout,
-  buildEnvMachineScopeItems,
+  buildEnvScopeItems,
   envScopeKey,
   isThreadCompletedUnreplied,
-  machineScopeKey,
   orderGlobalPinnedThreads,
-  parseEnvMachineScopeKeys,
+  parseEnvScopeKeys,
+  resolveEnvPinnedThreads,
   resolveScopedEnvironmentIds,
-  resolveScopedPinnedThreads,
   sortAttentionThreads,
   sortThreadsByActivityDesc,
 } from "./Sidebar.logic";
@@ -1168,7 +1167,7 @@ describe("top-left attention and working sidebar sections", () => {
     ).toEqual([second.id, first.id]);
   });
 
-  it("resolves environment and machine scope filters and builds sorted picker items", () => {
+  it("resolves environment scope filters and builds sorted picker items", () => {
     const envMac = EnvironmentId.make("env-mac");
     const envCloudA = EnvironmentId.make("env-cloud-a");
     const envCloudB = EnvironmentId.make("env-cloud-b");
@@ -1185,29 +1184,17 @@ describe("top-left attention and working sidebar sections", () => {
       resolveScopedEnvironmentIds({
         scopeKeys: [],
         allEnvironmentIds: allIds,
-        environmentMachineById: machineById,
       }),
     ).toBeNull();
 
-    const cloudOnly = resolveScopedEnvironmentIds({
-      scopeKeys: [machineScopeKey("cloud")],
+    const matched = resolveScopedEnvironmentIds({
+      scopeKeys: [envScopeKey(envMac), envScopeKey(envServer)],
       allEnvironmentIds: allIds,
-      environmentMachineById: machineById,
     });
-    expect([...(cloudOnly ?? [])]).toEqual([envCloudA, envCloudB]);
+    expect([...(matched ?? [])]).toEqual([envMac, envServer]);
+    expect([...parseEnvScopeKeys([envScopeKey(envMac), "machine:cloud"])]).toEqual([envMac]);
 
-    const mixed = resolveScopedEnvironmentIds({
-      scopeKeys: [envScopeKey(envMac), machineScopeKey("server")],
-      allEnvironmentIds: allIds,
-      environmentMachineById: machineById,
-    });
-    expect([...(mixed ?? [])]).toEqual([envMac, envServer]);
-
-    const parsed = parseEnvMachineScopeKeys([envScopeKey(envMac), machineScopeKey("cloud")]);
-    expect([...parsed.environmentIds]).toEqual([envMac]);
-    expect([...parsed.machineKinds]).toEqual(["cloud"]);
-
-    const items = buildEnvMachineScopeItems({
+    const items = buildEnvScopeItems({
       environments: [
         { environmentId: envServer, label: "rsi" },
         { environmentId: envCloudB, label: "s32" },
@@ -1216,10 +1203,8 @@ describe("top-left attention and working sidebar sections", () => {
       ],
       primaryEnvironmentId: envMac,
       environmentMachineById: machineById,
-      pinnedScopeKeys: [envScopeKey(envCloudB), machineScopeKey("server")],
-      machineKindLabel: (kind) => kind,
+      pinnedScopeKeys: [envScopeKey(envCloudB)],
       allLabel: "All",
-      machinePrefix: "Machine · ",
     });
     expect(items.map((item) => item.value)).toEqual([
       "all",
@@ -1227,48 +1212,34 @@ describe("top-left attention and working sidebar sections", () => {
       envScopeKey(envMac),
       envScopeKey(envServer),
       envScopeKey(envCloudA),
-      machineScopeKey("server"),
-      machineScopeKey("cloud"),
-      machineScopeKey("laptop"),
     ]);
   });
 
-  it("scopes environment-pinned and machine-pinned threads to matching environments without duplicates", () => {
+  it("scopes environment-pinned threads to matching environments", () => {
     const envMac = EnvironmentId.make("env-mac");
     const envCloud = EnvironmentId.make("env-cloud");
     const macThread = makeThreadFixture({ id: ThreadId.make("mac-1"), environmentId: envMac });
-    const cloudEnvThread = makeThreadFixture({
-      id: ThreadId.make("cloud-env"),
-      environmentId: envCloud,
-    });
-    const cloudMachineThread = makeThreadFixture({
-      id: ThreadId.make("cloud-machine"),
+    const cloudThread = makeThreadFixture({
+      id: ThreadId.make("cloud-1"),
       environmentId: envCloud,
     });
     const macKey = scopedThreadKey(scopeThreadRef(macThread.environmentId, macThread.id));
-    const cloudEnvKey = scopedThreadKey(
-      scopeThreadRef(cloudEnvThread.environmentId, cloudEnvThread.id),
-    );
-    const cloudMachineKey = scopedThreadKey(
-      scopeThreadRef(cloudMachineThread.environmentId, cloudMachineThread.id),
-    );
+    const cloudKey = scopedThreadKey(scopeThreadRef(cloudThread.environmentId, cloudThread.id));
 
-    const cloudScoped = resolveScopedPinnedThreads({
-      candidates: [macThread, cloudEnvThread, cloudMachineThread],
-      envPinnedKeys: [macKey, cloudEnvKey],
-      machinePinnedKeys: [cloudEnvKey, cloudMachineKey],
-      scopedEnvironmentIds: new Set([envCloud]),
-    });
-    expect(cloudScoped.envPinnedThreads.map((t) => t.id)).toEqual([cloudEnvThread.id]);
-    expect(cloudScoped.machinePinnedThreads.map((t) => t.id)).toEqual([cloudMachineThread.id]);
+    expect(
+      resolveEnvPinnedThreads({
+        candidates: [macThread, cloudThread],
+        envPinnedKeys: [macKey, cloudKey],
+        scopedEnvironmentIds: new Set([envCloud]),
+      }).map((t) => t.id),
+    ).toEqual([cloudThread.id]);
 
-    const unfiltered = resolveScopedPinnedThreads({
-      candidates: [macThread, cloudEnvThread, cloudMachineThread],
-      envPinnedKeys: [macKey, cloudEnvKey],
-      machinePinnedKeys: [cloudMachineKey],
-      scopedEnvironmentIds: null,
-    });
-    expect(unfiltered.envPinnedThreads.map((t) => t.id)).toEqual([macThread.id, cloudEnvThread.id]);
-    expect(unfiltered.machinePinnedThreads.map((t) => t.id)).toEqual([cloudMachineThread.id]);
+    expect(
+      resolveEnvPinnedThreads({
+        candidates: [macThread, cloudThread],
+        envPinnedKeys: [macKey, cloudKey],
+        scopedEnvironmentIds: null,
+      }).map((t) => t.id),
+    ).toEqual([macThread.id, cloudThread.id]);
   });
 });

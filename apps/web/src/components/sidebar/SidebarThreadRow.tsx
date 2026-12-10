@@ -711,7 +711,7 @@ type SidebarThreadRowProps = {
   pinningSupported: boolean;
   multiplePullRequestsSupported: boolean;
   isPinned: boolean;
-  customPinTone?: "global" | "env" | "machine" | undefined;
+  customPinTone?: "global" | "env" | undefined;
   customUnpinLabel?: string | undefined;
   sortable?: SortableThreadRowBag | undefined;
   dropVerb: SidebarDropVerb | null;
@@ -1435,9 +1435,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ? "text-primary/80"
       : props.customPinTone === "env"
         ? "text-info-foreground/85"
-        : props.customPinTone === "machine"
-          ? "text-warning-foreground/85"
-          : "text-muted-foreground/65";
+        : "text-muted-foreground/65";
   const pinIndicator = showPin ? (
     canClickUnpin ? (
       <SharedTooltipTrigger
