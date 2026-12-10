@@ -83,7 +83,6 @@ import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/th
 import {
   CheckIcon,
   ChevronDownIcon,
-  ClockIcon,
   FolderIcon,
   FolderPlusIcon,
   PinIcon,
@@ -4867,7 +4866,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onClearSearch={clearThreadSearch}
             />
             </SidebarGroup>
-            <div aria-hidden className="h-px w-full bg-border" />
+            <div aria-hidden className="h-px w-full bg-border/60" />
           </>
         }
       >
@@ -5363,31 +5362,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const globalPinnedSectionLabel = isZhLocale ? "全局置顶" : "Global pinned";
                     const readSectionLabel = isZhLocale ? "已阅" : "Read";
                     const allThreadsSectionLabel = isZhLocale ? "所有会话" : "All threads";
-                    let hasPreviousSection = draftIds.length > 0;
-                    const pushSectionDivider = (key: string, pushToBottom = false) => {
+                    const hasTopPriorityZone =
+                      globalPinnedThreads.length +
+                        attentionThreads.length +
+                        workingThreads.length >
+                      0;
+                    const pushZoneDivider = (key: string, pushToBottom = false) => {
                       items.push(
                         <li
                           key={key}
                           aria-hidden
                           data-thread-selection-safe
                           className={cn(
-                            "-mx-(--sidebar-content-inset) list-none",
-                            pushToBottom ? "mt-auto pt-1.5 pb-1" : "py-1",
+                            "list-none px-2.5",
+                            pushToBottom ? "mt-auto pt-2.5 pb-1" : "py-2",
                           )}
                         >
-                          <div className="h-px w-full bg-border" />
+                          <div className="h-px w-full bg-border/65" />
                         </li>,
                       );
                     };
+                    let hasTopGroupAbove = draftIds.length > 0;
                     if (globalPinnedThreads.length > 0) {
-                      if (hasPreviousSection) pushSectionDivider("global-pinned-divider");
-                      hasPreviousSection = true;
                       items.push(
                         <li
                           key="global-pinned-section-header"
                           data-thread-selection-safe
                           data-testid="sidebar-global-pinned-header"
-                          className="relative mx-0.5 h-8 list-none"
+                          className={cn(
+                            "relative mx-0.5 h-8 list-none",
+                            hasTopGroupAbove && "mt-2.5",
+                          )}
                         >
                           <CollapsibleSectionHeader
                             data-sidebar-row="shelf:global-pinned"
@@ -5401,13 +5406,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </span>
                             }
                           >
-                            <span className="inline-flex items-center gap-1.5">
-                              <PinIcon aria-hidden className="size-3 shrink-0 text-primary/80" />
-                              <span className="truncate">{globalPinnedSectionLabel}</span>
-                            </span>
+                            {globalPinnedSectionLabel}
                           </CollapsibleSectionHeader>
                         </li>,
                       );
+                      hasTopGroupAbove = true;
                       for (const thread of visibleGlobalPinnedThreads) {
                         const threadKey = threadShellKey(thread);
                         renderedUpperThreadKeys.add(threadKey);
@@ -5423,14 +5426,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                     }
                     if (attentionThreads.length > 0) {
-                      if (hasPreviousSection) pushSectionDivider("attention-divider");
-                      hasPreviousSection = true;
                       items.push(
                         <li
                           key="attention-section-header"
                           data-thread-selection-safe
                           data-testid="sidebar-attention-header"
-                          className="relative mx-0.5 h-8 list-none"
+                          className={cn(
+                            "relative mx-0.5 h-8 list-none",
+                            hasTopGroupAbove && "mt-2.5",
+                          )}
                         >
                           <CollapsibleSectionHeader
                             data-sidebar-row="shelf:attention"
@@ -5454,19 +5458,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           </CollapsibleSectionHeader>
                         </li>,
                       );
+                      hasTopGroupAbove = true;
                       for (const thread of visibleAttentionThreads) {
                         items.push(renderThreadRow(thread, "attention"));
                       }
                     }
                     if (workingThreads.length > 0) {
-                      if (hasPreviousSection) pushSectionDivider("working-divider");
-                      hasPreviousSection = true;
                       items.push(
                         <li
                           key="working-section-header"
                           data-thread-selection-safe
                           data-testid="sidebar-working-header"
-                          className="relative mx-0.5 h-8 list-none"
+                          className={cn(
+                            "relative mx-0.5 h-8 list-none",
+                            hasTopGroupAbove && "mt-2.5",
+                          )}
                         >
                           <CollapsibleSectionHeader
                             data-sidebar-row="shelf:working"
@@ -5490,6 +5496,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           </CollapsibleSectionHeader>
                         </li>,
                       );
+                      hasTopGroupAbove = true;
                       for (const thread of visibleWorkingThreads) {
                         items.push(renderThreadRow(thread, "working"));
                       }
@@ -5514,15 +5521,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       !hasScopedPins &&
                       readCount === 0 &&
                       !hasProjectFolders;
+                    const hasSpaceZone =
+                      hasScopedPins || readCount > 0 || hasProjectFolders || showScopedEmptyHint;
+                    if (hasTopPriorityZone && hasSpaceZone) {
+                      pushZoneDivider("zone-space-divider");
+                    }
+                    let hasSpaceGroupAbove = !hasTopPriorityZone && draftIds.length > 0;
                     if (envPinnedThreads.length > 0) {
-                      if (hasPreviousSection) pushSectionDivider("env-pinned-divider");
-                      hasPreviousSection = true;
                       items.push(
                         <li
                           key="env-pinned-section-header"
                           data-thread-selection-safe
                           data-testid="sidebar-env-pinned-header"
-                          className="relative mx-0.5 h-8 list-none"
+                          className={cn(
+                            "relative mx-0.5 h-8 list-none",
+                            hasSpaceGroupAbove && "mt-2.5",
+                          )}
                         >
                           <CollapsibleSectionHeader
                             data-sidebar-row="shelf:env-pinned"
@@ -5536,16 +5550,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </span>
                             }
                           >
-                            <span className="inline-flex items-center gap-1.5">
-                              <ServerIcon
-                                aria-hidden
-                                className="size-3 shrink-0 text-info-foreground/80"
-                              />
-                              <span className="truncate">{envPinnedSectionLabel}</span>
-                            </span>
+                            {envPinnedSectionLabel}
                           </CollapsibleSectionHeader>
                         </li>,
                       );
+                      hasSpaceGroupAbove = true;
                       for (const thread of visibleEnvPinnedThreads) {
                         const threadKey = threadShellKey(thread);
                         renderedUpperThreadKeys.add(threadKey);
@@ -5561,14 +5570,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                     }
                     if (readCount > 0 || hasProjectFolders) {
-                      if (hasPreviousSection) pushSectionDivider("read-divider");
-                      hasPreviousSection = true;
                       items.push(
                         <li
                           key="read-section-header"
                           data-thread-selection-safe
                           data-testid="sidebar-read-section-header"
-                          className="relative mx-0.5 h-8 list-none"
+                          className={cn(
+                            "relative mx-0.5 h-8 list-none",
+                            hasSpaceGroupAbove && "mt-2.5",
+                          )}
                         >
                           <CollapsibleSectionHeader
                             data-sidebar-row="shelf:read"
@@ -5582,8 +5592,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         </li>,
                       );
                     } else if (showScopedEmptyHint) {
-                      if (hasPreviousSection) pushSectionDivider("scoped-empty-divider");
-                      hasPreviousSection = true;
                       const scopeNameParts = [
                         ...scopedProjectGroups.map((project) => project.displayName),
                         ...activeEnvScopeKeys.map(
@@ -5822,12 +5830,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "snoozed-header":
-                          pushSectionDivider("snoozed-divider", true);
-                          hasPreviousSection = true;
                           items.push(
                             <SidebarSectionHeader
                               key="snoozed-shelf-header"
                               marker="snoozed-header"
+                              className="mt-auto"
                               label={gt({ context: "sidebar section" })`Snoozed`}
                               count={snoozedThreads.length}
                               toggle={{
@@ -5838,12 +5845,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "settled-header":
-                          pushSectionDivider("settled-divider", snoozedThreads.length === 0);
-                          hasPreviousSection = true;
                           items.push(
                             <SidebarSectionHeader
                               key="settled-shelf-header"
                               marker="settled-header"
+                              className={cn(snoozedThreads.length === 0 && "mt-auto")}
                               label={gt({ context: "sidebar section" })`Settled`}
                               count={settledCount}
                               dragging={from !== null}
@@ -5915,15 +5921,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     if (showAllThreadsShelf) {
                       const pushAllThreadsToBottom = sidebarListItems.length === 0;
-                      if (hasPreviousSection || pushAllThreadsToBottom) {
-                        pushSectionDivider("all-threads-divider", pushAllThreadsToBottom);
+                      if (sidebarListItems.length > 0 || hasTopPriorityZone || hasSpaceZone) {
+                        pushZoneDivider("zone-all-threads-divider", pushAllThreadsToBottom);
                       }
                       items.push(
                         <li
                           key="all-threads-section-header"
                           data-thread-selection-safe
                           data-testid="sidebar-all-threads-header"
-                          className="relative mx-0.5 h-8 list-none"
+                          className={cn(
+                            "relative mx-0.5 h-8 list-none",
+                            pushAllThreadsToBottom &&
+                              !hasTopPriorityZone &&
+                              !hasSpaceZone &&
+                              "mt-auto",
+                          )}
                         >
                           <CollapsibleSectionHeader
                             data-sidebar-row="shelf:all-threads"
@@ -5936,13 +5948,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </span>
                             }
                           >
-                            <span className="inline-flex items-center gap-1.5">
-                              <ClockIcon
-                                aria-hidden
-                                className="size-3 shrink-0 text-sidebar-muted-foreground/75"
-                              />
-                              <span className="truncate">{allThreadsSectionLabel}</span>
-                            </span>
+                            {allThreadsSectionLabel}
                           </CollapsibleSectionHeader>
                         </li>,
                       );
