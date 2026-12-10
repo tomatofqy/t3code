@@ -247,6 +247,7 @@ import {
   resolveEnvPinnedThreads,
   resolveScopedEnvironmentIds,
   resolveThreadLastVisitedAt,
+  scopesHaveNoEnvironmentOverlap,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
   shouldNavigateAfterThreadPark,
@@ -344,6 +345,7 @@ import {
   getCustomUnpinText,
   getEnvTriggerText,
   getPinnedProjectsDockCopy,
+  getScopedEmptyCopy,
   removeEnvPinnedThreadKeys,
   removeGlobalPinnedThreadKeys,
   togglePinnedEnvScopeKey,
@@ -1576,12 +1578,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
   const projectScopeKey = projectScopeKeys.length === 0 ? null : projectScopeKeys.join("\n");
-  const toggleProjectScopeKey = (key: string) =>
-    setProjectScopeKeys(
-      projectScopeKeys.includes(key)
-        ? projectScopeKeys.filter((candidate) => candidate !== key)
-        : [...projectScopeKeys, key],
-    );
   // The widened scope outlives the reveal, so it is written back to the persisted
   // scope. Route changes arrive from history, links and the palette, and only this
   // component holds the project groups that decide a widening, so no single
@@ -1657,9 +1653,44 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     allEnvironmentIds: allKnownEnvironmentIds,
   });
   const selectedEnvIds = parseEnvScopeKeys(activeEnvScopeKeys);
+  const applyProjectScopeKeys = (keys: readonly string[]) => {
+    const nextGroups = scopeGroups.filter((project) => keys.includes(project.projectKey));
+    if (
+      scopesHaveNoEnvironmentOverlap({
+        projectGroups: nextGroups,
+        environmentIds: scopedEnvironmentIds,
+      })
+    ) {
+      setEnvScopeKeys([]);
+    }
+    setProjectScopeKeys(keys);
+  };
+  const toggleProjectScopeKey = (key: string) =>
+    applyProjectScopeKeys(
+      projectScopeKeys.includes(key)
+        ? projectScopeKeys.filter((candidate) => candidate !== key)
+        : [...projectScopeKeys, key],
+    );
+  const applyEnvScopeKeys = (nextKeys: readonly string[]) => {
+    const nextEnvIds = resolveScopedEnvironmentIds({
+      scopeKeys: nextKeys,
+      allEnvironmentIds: allKnownEnvironmentIds,
+    });
+    if (
+      scopesHaveNoEnvironmentOverlap({
+        projectGroups: scopedProjectGroups,
+        environmentIds: nextEnvIds,
+      })
+    ) {
+      setProjectScopeKeys([]);
+    }
+    setEnvScopeKeys(nextKeys);
+  };
   const toggleEnvScopeKey = (key: string) =>
-    setEnvScopeKeys((current) =>
-      current.includes(key) ? current.filter((candidate) => candidate !== key) : [...current, key],
+    applyEnvScopeKeys(
+      activeEnvScopeKeys.includes(key)
+        ? activeEnvScopeKeys.filter((candidate) => candidate !== key)
+        : [...activeEnvScopeKeys, key],
     );
   const selectedEnvScopeItem =
     activeEnvScopeKeys.length > 1
@@ -3758,7 +3789,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "filter-by-project":
             if (threadProjectGroup) {
-              setProjectScopeKeys(
+              applyProjectScopeKeys(
                 projectScopeKeys.includes(threadProjectGroup.projectKey)
                   ? []
                   : [threadProjectGroup.projectKey],
@@ -3824,8 +3855,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             else attemptEnvPin(threadRef);
             return;
           case "filter-by-environment":
-            setEnvScopeKeys((current) =>
-              current.length === 1 && current[0] === threadEnvScopeKey ? [] : [threadEnvScopeKey],
+            applyEnvScopeKeys(
+              activeEnvScopeKeys.length === 1 && activeEnvScopeKeys[0] === threadEnvScopeKey
+                ? []
+                : [threadEnvScopeKey],
             );
             return;
           case "turn-into-project": {
@@ -4187,7 +4220,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 aria-pressed={isSelected}
                                 data-testid={`sidebar-pinned-project-${project.projectKey}`}
                                 onClick={(event) => {
-                                  setProjectScopeKeys(
+                                  applyProjectScopeKeys(
                                     toggleArcPinnedProjectScope(
                                       projectScopeKeys,
                                       project.projectKey,
@@ -4282,7 +4315,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         eventDetails.cancel();
                         toggleEnvScopeKey(item.value);
                       } else {
-                        setEnvScopeKeys([item.value]);
+                        applyEnvScopeKeys([item.value]);
                       }
                     }}
                   >
@@ -4441,7 +4474,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       eventDetails.cancel();
                       toggleProjectScopeKey(item.value);
                     } else {
-                      setProjectScopeKeys([item.value]);
+                      applyProjectScopeKeys([item.value]);
                     }
                   }}
                 >
@@ -5284,9 +5317,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           : "Environment pinned";
                     const hasScopedPins = envPinnedThreads.length > 0;
                     const readCount = pinnedThreads.length + activeThreads.length;
+                    const showScopedEmptyHint =
+                      !showEmptyState &&
+                      hasAnyScopeFilter &&
+                      !hasScopedPins &&
+                      readCount === 0 &&
+                      !hasProjectFolders;
                     if (
                       hasTopPriorityThreads &&
-                      (hasScopedPins || readCount > 0 || hasProjectFolders)
+                      (hasScopedPins || readCount > 0 || hasProjectFolders || showScopedEmptyHint)
                     ) {
                       items.push(
                         <li
@@ -5352,6 +5391,51 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           >
                             {readSectionLabel}
                           </CollapsibleSectionHeader>
+                        </li>,
+                      );
+                    } else if (showScopedEmptyHint) {
+                      const scopeNameParts = [
+                        ...scopedProjectGroups.map((project) => project.displayName),
+                        ...activeEnvScopeKeys.map(
+                          (key) => rawEnvScopeItems.find((item) => item.value === key)?.label ?? key,
+                        ),
+                      ];
+                      const scopedEmptyCopy = getScopedEmptyCopy({
+                        isZh: isZhLocale,
+                        scopeName: scopeNameParts.join(" · "),
+                        settledCount,
+                        snoozedCount: snoozedThreads.length,
+                      });
+                      const showHintAction =
+                        scopedEmptyCopy.actionKind === "clear" ||
+                        (scopedEmptyCopy.actionKind === "settled" && !settledShelfExpanded) ||
+                        (scopedEmptyCopy.actionKind === "snoozed" && !snoozedShelfExpanded);
+                      items.push(
+                        <li
+                          key="scoped-empty-hint"
+                          data-thread-selection-safe
+                          data-testid="sidebar-scoped-empty-hint"
+                          className="flex flex-col items-center gap-1.5 px-2.5 py-3 text-center text-xs text-sidebar-muted-foreground/80 list-none"
+                        >
+                          <span>{scopedEmptyCopy.note}</span>
+                          {showHintAction ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (scopedEmptyCopy.actionKind === "settled") {
+                                  toggleSettledShelf();
+                                } else if (scopedEmptyCopy.actionKind === "snoozed") {
+                                  toggleSnoozedShelf();
+                                } else {
+                                  setEnvScopeKeys([]);
+                                  setProjectScopeKeys([]);
+                                }
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-sidebar-border px-2 py-0.5 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                            >
+                              {scopedEmptyCopy.action}
+                            </button>
+                          ) : null}
                         </li>,
                       );
                     }

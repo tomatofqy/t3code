@@ -42,6 +42,7 @@ import {
   parseEnvScopeKeys,
   resolveEnvPinnedThreads,
   resolveScopedEnvironmentIds,
+  scopesHaveNoEnvironmentOverlap,
   sortAttentionThreads,
   sortThreadsByActivityDesc,
   toggleArcPinnedProjectScope,
@@ -1285,5 +1286,31 @@ describe("top-left attention and working sidebar sections", () => {
 
     expect(counts.get("group-1")).toEqual({ attentionCount: 2, workingCount: 0 });
     expect(counts.get("group-2")).toEqual({ attentionCount: 0, workingCount: 1 });
+  });
+
+  it("detects when project and environment filters have no overlapping environments", () => {
+    const envMac = EnvironmentId.make("env-mac");
+    const envRsi = EnvironmentId.make("env-rsi");
+
+    expect(
+      scopesHaveNoEnvironmentOverlap({
+        projectGroups: [{ memberProjectRefs: [{ environmentId: envRsi }] }],
+        environmentIds: new Set([envMac]),
+      }),
+    ).toBe(true);
+    expect(
+      scopesHaveNoEnvironmentOverlap({
+        projectGroups: [
+          { memberProjectRefs: [{ environmentId: envMac }, { environmentId: envRsi }] },
+        ],
+        environmentIds: new Set([envMac]),
+      }),
+    ).toBe(false);
+    expect(
+      scopesHaveNoEnvironmentOverlap({
+        projectGroups: [{ memberProjectRefs: [{ environmentId: envRsi }] }],
+        environmentIds: null,
+      }),
+    ).toBe(false);
   });
 });

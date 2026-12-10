@@ -1825,3 +1825,15 @@ export function computePinnedProjectActivityCounts(input: {
   }
   return result;
 }
+
+export function scopesHaveNoEnvironmentOverlap(input: {
+  readonly projectGroups: ReadonlyArray<{
+    readonly memberProjectRefs: ReadonlyArray<Pick<ScopedProjectRef, "environmentId">>;
+  }>;
+  readonly environmentIds: ReadonlySet<EnvironmentId> | null;
+}): boolean {
+  if (input.environmentIds === null || input.projectGroups.length === 0) return false;
+  return !input.projectGroups.some((project) =>
+    project.memberProjectRefs.some((ref) => input.environmentIds!.has(ref.environmentId)),
+  );
+}

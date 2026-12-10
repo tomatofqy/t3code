@@ -200,3 +200,52 @@ export function getPinnedProjectsDockCopy(input: { readonly isZh: boolean }): {
     },
   };
 }
+
+export function getScopedEmptyCopy(input: {
+  readonly isZh: boolean;
+  readonly scopeName: string;
+  readonly settledCount: number;
+  readonly snoozedCount: number;
+}): {
+  readonly note: string;
+  readonly action: string;
+  readonly actionKind: "settled" | "snoozed" | "clear";
+} {
+  if (input.settledCount > 0) {
+    return input.isZh
+      ? {
+          note: `${input.scopeName} 暂无未搞定会话（${input.settledCount} 条在下方「已搞定」中）`,
+          action: "展开已搞定",
+          actionKind: "settled",
+        }
+      : {
+          note: `No active threads in ${input.scopeName} (${input.settledCount} in Settled below)`,
+          action: "Show settled",
+          actionKind: "settled",
+        };
+  }
+  if (input.snoozedCount > 0) {
+    return input.isZh
+      ? {
+          note: `${input.scopeName} 暂无活跃会话（${input.snoozedCount} 条在「稍后处理」中）`,
+          action: "展开稍后处理",
+          actionKind: "snoozed",
+        }
+      : {
+          note: `No active threads in ${input.scopeName} (${input.snoozedCount} snoozed)`,
+          action: "Show snoozed",
+          actionKind: "snoozed",
+        };
+  }
+  return input.isZh
+    ? {
+        note: `${input.scopeName} 暂无会话`,
+        action: "显示全部",
+        actionKind: "clear",
+      }
+    : {
+        note: `No threads in ${input.scopeName}`,
+        action: "Show all",
+        actionKind: "clear",
+      };
+}
