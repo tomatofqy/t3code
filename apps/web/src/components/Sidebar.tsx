@@ -4337,13 +4337,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const isZhLocale = locale.startsWith("zh");
                     const globalUnpinLabel = isZhLocale ? "取消全局置顶" : "Unpin globally";
                     const renderedUpperThreadKeys = new Set<string>();
-                    const renderStaticCompactRow = (
+                    const renderStaticRow = (
                       thread: EnvironmentThreadShell,
                       options: {
                         readonly reactKey: string;
                         readonly rowId?: string;
                         readonly navigationParent: string;
                         readonly variantAction: SidebarSweepAction;
+                        readonly variant: "card" | "slim";
                         readonly allowReveal?: boolean;
                       },
                     ) => {
@@ -4356,7 +4357,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           key={options.reactKey}
                           rowId={options.rowId}
                           thread={thread}
-                          variant="compact"
+                          variant={options.variant}
                           layout={rowLayout}
                           navigationParent={options.navigationParent}
                           variantAction={options.variantAction}
@@ -4450,20 +4451,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       );
                       renderedUpperThreadKeys.add(threadKey);
                       const isGlobalPinned = globalPinnedKeySet.has(threadKey);
-                      const isPriority = section === "attention" || section === "working";
-                      const isCard = section === "active" || section === "pinned";
+                      const isCard =
+                        section === "attention" ||
+                        section === "active" ||
+                        section === "pinned" ||
+                        section === "working";
                       const outline = outlines.get(threadKey);
                       const rowVariant = outline
                         ? "outline"
-                        : isPriority
-                          ? "compact"
-                          : folderRow
-                            ? folderRowsMultiline
-                              ? "folder-multiline"
-                              : "folder"
-                            : isCard
-                              ? "card"
-                              : "slim";
+                        : folderRow
+                          ? folderRowsMultiline
+                            ? "folder-multiline"
+                            : "folder"
+                          : isCard
+                            ? "card"
+                            : "slim";
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
@@ -4697,10 +4699,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         const threadKey = threadShellKey(thread);
                         renderedUpperThreadKeys.add(threadKey);
                         items.push(
-                          renderStaticCompactRow(thread, {
+                          renderStaticRow(thread, {
                             reactKey: `global-pinned:${threadKey}`,
                             navigationParent: "shelf:global-pinned",
                             variantAction: "settle",
+                            variant: "card",
                           }),
                         );
                       }
@@ -5055,11 +5058,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               ? "unsnooze"
                               : "settle";
                           items.push(
-                            renderStaticCompactRow(thread, {
+                            renderStaticRow(thread, {
                               reactKey: `all-threads:${threadKey}`,
                               rowId: `all-threads:${threadKey}`,
                               navigationParent: "shelf:all-threads",
                               variantAction,
+                              variant: variantAction === "settle" ? "card" : "slim",
                               allowReveal: !renderedUpperThreadKeys.has(threadKey),
                             }),
                           );
