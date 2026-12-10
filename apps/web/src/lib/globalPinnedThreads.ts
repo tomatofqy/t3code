@@ -285,3 +285,28 @@ export function getActiveSpaceCopy(input: {
   const clearAction = input.isZh ? "退出当前 Space（显示全部）" : "Exit space (show all)";
   return { name, secondary, clearAction };
 }
+
+export function getPrimarySpaceSectionName(input: {
+  readonly isZh: boolean;
+  readonly projectScopeCount: number;
+  readonly envScopeCount: number;
+}): string {
+  if (input.projectScopeCount > 0) {
+    const projectName = input.isZh
+      ? "当前项目"
+      : input.projectScopeCount > 1
+        ? "Current projects"
+        : "Current project";
+    return projectName;
+  }
+  if (input.envScopeCount > 0) {
+    const envName = input.isZh
+      ? "当前环境"
+      : input.envScopeCount > 1
+        ? "Current environments"
+        : "Current environment";
+    return envName;
+  }
+  const activeName = input.isZh ? "活跃会话" : "Active";
+  return activeName;
+}

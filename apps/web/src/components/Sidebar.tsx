@@ -352,6 +352,7 @@ import {
   getCustomUnpinText,
   getEnvTriggerText,
   getPinnedProjectsDockCopy,
+  getPrimarySpaceSectionName,
   getScopedEmptyCopy,
   removeEnvPinnedThreadKeys,
   removeGlobalPinnedThreadKeys,
@@ -5360,7 +5361,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const attentionSectionLabel = isZhLocale ? "待回复" : "Needs reply";
                     const workingSectionLabel = gt({ context: "sidebar section" })`Working`;
                     const globalPinnedSectionLabel = isZhLocale ? "全局置顶" : "Global pinned";
-                    const readSectionLabel = isZhLocale ? "已阅" : "Read";
+                    const readSectionLabel = getPrimarySpaceSectionName({
+                      isZh: isZhLocale,
+                      projectScopeCount: scopedProjectGroups.length,
+                      envScopeCount: selectedEnvIds.size,
+                    });
                     const allThreadsSectionLabel = isZhLocale ? "所有会话" : "All threads";
                     const hasTopPriorityZone =
                       globalPinnedThreads.length +
