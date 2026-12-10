@@ -13,6 +13,8 @@ export type ThreadActionMenuId =
   | "project-settings"
   | "pin"
   | "unpin"
+  | "global-pin"
+  | "global-unpin"
   | "settle"
   | "unsettle"
   | "auto-settle"
@@ -119,6 +121,11 @@ export interface ThreadActionMenuState {
     readonly isActive: boolean;
   } | null;
   readonly isPinned: boolean;
+  readonly isGlobalPinned?: boolean;
+  readonly globalPinLabels?: {
+    readonly pin: string;
+    readonly unpin: string;
+  };
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
   readonly isSnoozed: boolean;
@@ -152,6 +159,8 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "popout",
     "new-thread-on-branch",
     "project-settings",
+    "global-pin",
+    "global-unpin",
     "mark-unread",
     "share-guest",
     "copy",
@@ -265,6 +274,13 @@ export function buildThreadActionMenuItems(
           state.isPinned
             ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
             : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+        ]
+      : []),
+    ...(state.globalPinLabels
+      ? [
+          state.isGlobalPinned
+            ? { id: "global-unpin" as const, label: state.globalPinLabels.unpin, icon: "pin-off" }
+            : { id: "global-pin" as const, label: state.globalPinLabels.pin, icon: "pin" },
         ]
       : []),
     ...(state.supports.settlement

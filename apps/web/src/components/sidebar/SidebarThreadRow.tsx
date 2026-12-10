@@ -621,6 +621,19 @@ export function SortableThreadRow(
   // Keyed by variant so a card/slim switch remounts the row.
   return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
 }
+
+export function StaticThreadRow(props: Omit<SidebarThreadRowProps, "sortable">) {
+  const liveThread = useThreadShell(
+    scopeThreadRef(props.thread.environmentId, props.thread.id),
+  );
+  const thread =
+    liveThread === null
+      ? props.thread
+      : props.thread.runtime !== null
+        ? asLaunchingThread(liveThread)
+        : liveThread;
+  return <SidebarThreadRow key={props.variant} {...props} thread={thread} />;
+}
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
 const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
   pin: (
@@ -690,6 +703,8 @@ type SidebarThreadRowProps = {
   /** Outline rows: the open thread is in this group. */
   activeGroup?: boolean | undefined;
   layout: SidebarRowLayout;
+  /** Distinct sidebar tree row id when a thread is mirrored in a chronological shelf. */
+  rowId?: string | undefined;
   navigationParent?: string | undefined;
   variantAction: SidebarSweepAction;
   settlementSupported: boolean;
@@ -697,6 +712,8 @@ type SidebarThreadRowProps = {
   pinningSupported: boolean;
   multiplePullRequestsSupported: boolean;
   isPinned: boolean;
+  isGlobalPinned?: boolean | undefined;
+  globalUnpinLabel?: string | undefined;
   sortable?: SortableThreadRowBag | undefined;
   dropVerb: SidebarDropVerb | null;
   dragOverPinned: boolean;
@@ -1407,22 +1424,37 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     </SharedTooltipTrigger>
   ) : null;
   const showPin =
-    props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
+    (props.isPinned || props.isGlobalPinned === true) &&
+    (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
+  const canClickUnpin =
+    !sortable?.isDragging &&
+    (props.isGlobalPinned === true || (props.pinningSupported && canOperateThread));
+  const unpinAriaLabel =
+    props.isGlobalPinned === true && props.globalUnpinLabel
+      ? props.globalUnpinLabel
+      : gt`Unpin thread`;
   const pinIndicator = showPin ? (
-    props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
+    canClickUnpin ? (
       <SharedTooltipTrigger
         render={
           <button
             type="button"
-            aria-label={gt`Unpin thread`}
+            aria-label={unpinAriaLabel}
             onClick={handleUnpinClick}
-            className="group/unpin inline-flex cursor-pointer items-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className={cn(
+              "group/unpin inline-flex cursor-pointer items-center rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              props.isGlobalPinned === true ? "text-primary/80" : "text-muted-foreground/65",
+            )}
           />
         }
         label={
-          <>
-            <T>Unpin thread</T>
-          </>
+          props.isGlobalPinned === true && props.globalUnpinLabel ? (
+            props.globalUnpinLabel
+          ) : (
+            <>
+              <T>Unpin thread</T>
+            </>
+          )
         }
       >
         <PinIcon
@@ -1438,7 +1470,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <PinIcon
         aria-label={gt`Pinned`}
         role="img"
-        className="size-3 shrink-0 text-muted-foreground/65"
+        className={cn(
+          "size-3 shrink-0",
+          props.isGlobalPinned === true ? "text-primary/80" : "text-muted-foreground/65",
+        )}
       />
     )
   ) : null;
@@ -1844,7 +1879,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               ref={rowRef}
               role="button"
               tabIndex={0}
-              data-sidebar-row={threadKey}
+              data-sidebar-row={props.rowId ?? threadKey}
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
               aria-current={accessibility.current}
@@ -1885,9 +1920,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
-                  !compact &&
-                    (!props.isActive || variantAction === "unsettle") &&
-                    "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
+                  compact
+                    ? variantAction === "unsettle" &&
+                        !props.isActive &&
+                        "opacity-55 group-focus-within/sidebar-row:opacity-100 group-hover/sidebar-row:opacity-100"
+                    : (!props.isActive || variantAction === "unsettle") &&
+                        "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
                 )}
               >
                 {props.project ? (

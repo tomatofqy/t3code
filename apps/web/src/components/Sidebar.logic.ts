@@ -1289,6 +1289,47 @@ export function sortAttentionThreads<
   );
 }
 
+export function sortThreadsByActivityDesc<
+  T extends Pick<
+    SidebarThreadSummary,
+    "id" | "environmentId" | "latestUserMessageAt" | "latestRun" | "updatedAt"
+  >,
+>(threads: readonly T[]): T[] {
+  if (threads.length < 2) return [...threads];
+  const timestamps = new Map(
+    threads.map((thread) => [
+      thread,
+      toSortableTimestamp(resolveThreadActivityTimestamp(thread) ?? undefined) ?? 0,
+    ]),
+  );
+  return [...threads].sort(
+    (left, right) =>
+      timestamps.get(right)! - timestamps.get(left)! ||
+      left.id.localeCompare(right.id) ||
+      left.environmentId.localeCompare(right.environmentId),
+  );
+}
+
+export function orderGlobalPinnedThreads<
+  T extends Pick<SidebarThreadSummary, "id" | "environmentId">,
+>(threads: readonly T[], globalPinnedKeys: readonly string[]): T[] {
+  if (threads.length === 0 || globalPinnedKeys.length === 0) return [];
+  const byKey = new Map<string, T>();
+  for (const thread of threads) {
+    byKey.set(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)), thread);
+  }
+  const ordered: T[] = [];
+  const seen = new Set<string>();
+  for (const key of globalPinnedKeys) {
+    if (seen.has(key)) continue;
+    const thread = byKey.get(key);
+    if (!thread) continue;
+    seen.add(key);
+    ordered.push(thread);
+  }
+  return ordered;
+}
+
 export function resolveThreadStatusPill(input: {
   thread: ThreadStatusInput;
 }): ThreadStatusPill | null {

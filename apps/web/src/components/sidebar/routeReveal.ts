@@ -36,6 +36,12 @@ function completeSidebarRouteReveal(reveal: SidebarRouteReveal): void {
   reveal.pendingKey = null;
 }
 
+/** Marks a sidebar-initiated cross-project navigation as already revealed so it preserves scope. */
+export function suppressSidebarRouteReveal(reveal: SidebarRouteReveal, routeKey: string): void {
+  reveal.observedKey = routeKey;
+  reveal.pendingKey = null;
+}
+
 // Each route change and each mount scroll to the open thread once. Render records
 // the route, so a thread left before its row mounted still counts as a change.
 // The row can mount after the route, once its shells arrive, so its ref scrolls.

@@ -35,7 +35,9 @@ import {
   threadGroupDestinations,
   withoutRemovedCheckout,
   isThreadCompletedUnreplied,
+  orderGlobalPinnedThreads,
   sortAttentionThreads,
+  sortThreadsByActivityDesc,
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -1113,5 +1115,50 @@ describe("top-left attention and working sidebar sections", () => {
     });
     expect(resolveSidebarDropTarget(items, "env:act-1", "env:work-1")).toBeNull();
     expect(resolveSidebarDropTarget(items, "env:act-1", "env:att-1")).toBeNull();
+  });
+
+  it("sorts chronological all-threads shelf by latest activity descending", () => {
+    const oldest = makeThreadFixture({
+      id: ThreadId.make("thread-oldest"),
+      updatedAt: "2026-12-09T08:00:00.000Z",
+    });
+    const middle = makeThreadFixture({
+      id: ThreadId.make("thread-middle"),
+      latestUserMessageAt: "2026-12-09T09:00:00.000Z",
+      updatedAt: "2026-12-09T08:30:00.000Z",
+    });
+    const newest = makeThreadFixture({
+      id: ThreadId.make("thread-newest"),
+      latestRun: {
+        runId: RunId.make("run-newest"),
+        status: "completed",
+        requestedAt: "2026-12-09T09:50:00.000Z",
+        startedAt: "2026-12-09T09:50:05.000Z",
+        completedAt: "2026-12-09T09:55:00.000Z",
+        assistantMessageId: null,
+      },
+      updatedAt: "2026-12-09T09:55:00.000Z",
+    });
+    expect(sortThreadsByActivityDesc([oldest, newest, middle]).map((t) => t.id)).toEqual([
+      newest.id,
+      middle.id,
+      oldest.id,
+    ]);
+  });
+
+  it("orders global pinned threads strictly by saved global pin keys and ignores missing ones", () => {
+    const first = makeThreadFixture({ id: ThreadId.make("thread-first") });
+    const second = makeThreadFixture({ id: ThreadId.make("thread-second") });
+    const unpinned = makeThreadFixture({ id: ThreadId.make("thread-unpinned") });
+    const firstKey = scopedThreadKey(scopeThreadRef(first.environmentId, first.id));
+    const secondKey = scopedThreadKey(scopeThreadRef(second.environmentId, second.id));
+    expect(
+      orderGlobalPinnedThreads([first, unpinned, second], [
+        secondKey,
+        "env-missing:missing",
+        firstKey,
+        secondKey,
+      ]).map((t) => t.id),
+    ).toEqual([second.id, first.id]);
   });
 });

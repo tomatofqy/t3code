@@ -5,7 +5,7 @@ import {
   useSetThreadGroups,
 } from "../components/ThreadGroupDialog";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
 import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
 import {
@@ -35,7 +35,12 @@ import {
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
-import { m } from "../i18n/messages";
+import { getActiveLocale, m } from "../i18n/messages";
+import {
+  addGlobalPinnedThreadKeys,
+  isThreadGloballyPinned,
+  removeGlobalPinnedThreadKeys,
+} from "../lib/globalPinnedThreads";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { openThreadWorkspaceDialog, readCanMoveThreadWorkspace } from "../state/threadWorkspace";
@@ -145,6 +150,12 @@ export function useThreadActionMenu(input: {
     const isRegeneratingTitle = thread.titleRegeneration != null;
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId);
     const groups = joinableGroups([thread]);
+    const threadKey = scopedThreadKey(threadRef);
+    const isZhLocale = getActiveLocale().startsWith("zh");
+    const globalPinLabels = isZhLocale
+      ? { pin: "全局置顶", unpin: "取消全局置顶" }
+      : { pin: "Pin globally", unpin: "Unpin globally" };
+    const isGlobalPinned = isThreadGloballyPinned(threadKey);
     const items = buildThreadActionMenuItems({
       canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
       canTriage: threadTriagePermitted(threadRef.environmentId),
@@ -154,6 +165,8 @@ export function useThreadActionMenu(input: {
       branch: thread.branch ?? null,
       projectFilter: null,
       isPinned: thread.pinnedAt != null,
+      isGlobalPinned,
+      globalPinLabels,
       isSettled: supports.settlement && thread.settledOverride === "settled",
       autoSettleEnabled: thread.autoSettleDisabledAt == null,
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
@@ -259,6 +272,7 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "settle":
+          removeGlobalPinnedThreadKeys([threadKey]);
           await reportFailure(m(msg("Failed to settle thread")), () => settleThread(threadRef));
           return;
         case "unsettle":
@@ -278,6 +292,19 @@ export function useThreadActionMenu(input: {
           );
           return;
         }
+        case "global-pin":
+          addGlobalPinnedThreadKeys([threadKey]);
+          if (supports.settlement && thread.settledOverride === "settled") {
+            await reportFailure(m(msg("Failed to un-settle thread")), () =>
+              unsettleThread(threadRef),
+            );
+          } else if (supports.snooze && effectiveSnoozed(thread, { now: new Date().toISOString() })) {
+            await reportFailure(m(msg("Failed to wake thread")), () => unsnoozeThread(threadRef));
+          }
+          return;
+        case "global-unpin":
+          removeGlobalPinnedThreadKeys([threadKey]);
+          return;
         case "auto-settle:enabled":
         case "auto-settle:disabled":
           await reportFailure(m(msg("Failed to update auto-settle")), () =>
