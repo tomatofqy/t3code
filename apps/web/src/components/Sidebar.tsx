@@ -85,6 +85,7 @@ import {
   ChevronDownIcon,
   FolderIcon,
   FolderPlusIcon,
+  PinIcon,
   PlusIcon,
   ServerIcon,
   SettingsIcon,
@@ -239,6 +240,7 @@ import {
   resolveSidebarDropVerb,
   resolveSidebarReorderableThreadKeys,
   buildEnvScopeItems,
+  computePinnedProjectActivityCounts,
   envScopeKey,
   orderGlobalPinnedThreads,
   parseEnvScopeKeys,
@@ -252,6 +254,7 @@ import {
   sidebarThreadKeyAtY,
   sortAttentionThreads,
   sortThreadsByActivityDesc,
+  toggleArcPinnedProjectScope,
   useSnoozeWakeClock,
   threadShortcutContext,
   useThreadJumpHintsVisible,
@@ -317,6 +320,7 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
   composerDraftHasUserContent,
@@ -339,6 +343,7 @@ import {
   getCustomPinMenuCopy,
   getCustomUnpinText,
   getEnvTriggerText,
+  getPinnedProjectsDockCopy,
   removeEnvPinnedThreadKeys,
   removeGlobalPinnedThreadKeys,
   togglePinnedEnvScopeKey,
@@ -1428,6 +1433,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const [threadSearchOpen, setThreadSearchOpen] = useState(false);
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
@@ -2120,11 +2126,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter" && threadSearchResults.length === 0)
       useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
-    if (event.key === "Escape" && isSearchingThreads) {
-      event.preventDefault();
-      event.stopPropagation();
-      clearThreadSearch();
-      return;
+    if (event.key === "Escape") {
+      if (isSearchingThreads) {
+        event.preventDefault();
+        event.stopPropagation();
+        clearThreadSearch();
+        return;
+      }
+      if (threadSearchOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setThreadSearchOpen(false);
+        return;
+      }
     }
     if (threadSearchResults.length === 0) return;
     if (event.key === "ArrowDown") {
@@ -4107,6 +4121,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const match = rawEnvScopeItems.find((item) => item.value === key);
     return match && match.kind === "env" ? [match] : [];
   });
+  const pinnedProjectGroups = scopeGroups.filter((project) => project.pinned);
+  const pinnedProjectKeySet = new Set(pinnedProjectGroups.map((project) => project.projectKey));
+  const pinnedProjectActivity = computePinnedProjectActivityCounts({
+    pinnedProjects: pinnedProjectGroups,
+    attentionThreads,
+    workingThreads,
+  });
+  const pinnedDockCopy = getPinnedProjectsDockCopy({ isZh: isZhLocale });
+  const isSearchBarVisible = threadSearchOpen || isSearchingThreads || projectGroups.length === 0;
+  const projectTriggerGroups = isSearchBarVisible
+    ? scopedProjectGroups
+    : scopedProjectGroups.filter((project) => !pinnedProjectKeySet.has(project.projectKey));
+  const compactPinnedDock = pinnedProjectGroups.length > 4;
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
@@ -4117,6 +4144,116 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
+              pinnedProjectsBar={
+                projectGroups.length > 0 ? (
+                  pinnedProjectGroups.length > 0 ? (
+                    <div
+                      role="toolbar"
+                      aria-label={pinnedDockCopy.dockName}
+                      data-testid="sidebar-pinned-projects-dock"
+                      className="flex min-w-0 flex-1 flex-wrap items-center gap-1 py-0.5"
+                    >
+                      {pinnedProjectGroups.map((project) => {
+                        const isSelected = projectScopeKeys.includes(project.projectKey);
+                        const isSoleSelected =
+                          projectScopeKeys.length === 1 &&
+                          projectScopeKeys[0] === project.projectKey;
+                        const activity = pinnedProjectActivity.get(project.projectKey);
+                        const attentionCount = activity?.attentionCount ?? 0;
+                        const workingCount = activity?.workingCount ?? 0;
+                        const activityLine = pinnedDockCopy.formatActivity(
+                          attentionCount,
+                          workingCount,
+                        );
+                        const hintLine = isSoleSelected
+                          ? pinnedDockCopy.clickToReset
+                          : pinnedDockCopy.clickToSelect;
+                        return (
+                          <SharedTooltipTrigger
+                            key={project.projectKey}
+                            label={
+                              <span className="flex flex-col gap-0.5">
+                                <span className="font-medium">{project.displayName}</span>
+                                {activityLine ? (
+                                  <span className="text-muted-foreground">{activityLine}</span>
+                                ) : null}
+                                <span className="text-muted-foreground">{hintLine}</span>
+                              </span>
+                            }
+                            render={
+                              <button
+                                type="button"
+                                aria-label={project.displayName}
+                                aria-pressed={isSelected}
+                                data-testid={`sidebar-pinned-project-${project.projectKey}`}
+                                onClick={(event) => {
+                                  setProjectScopeKeys(
+                                    toggleArcPinnedProjectScope(
+                                      projectScopeKeys,
+                                      project.projectKey,
+                                      event.shiftKey,
+                                    ),
+                                  );
+                                }}
+                                onContextMenu={(event) => {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  handleProjectFolderContextMenu(
+                                    project,
+                                    { x: event.clientX, y: event.clientY },
+                                    "mouse",
+                                  );
+                                }}
+                                className={cn(
+                                  "relative flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md outline-hidden ring-ring transition-[background-color,box-shadow,color] focus-visible:ring-2 focus-visible:ring-inset",
+                                  compactPinnedDock ? "w-7" : "min-w-7 flex-1 max-w-11",
+                                  isSelected
+                                    ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs ring-1 ring-inset ring-primary/55"
+                                    : "bg-sidebar-row-hover/55 text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+                                )}
+                              />
+                            }
+                          >
+                            <ProjectFavicon
+                              project={project}
+                              fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
+                              className="size-4 shrink-0"
+                            />
+                            {attentionCount > 0 ? (
+                              <span
+                                aria-hidden
+                                className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-success ring-1 ring-sidebar"
+                              />
+                            ) : workingCount > 0 ? (
+                              <span
+                                aria-hidden
+                                className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-info ring-1 ring-sidebar"
+                              />
+                            ) : null}
+                          </SharedTooltipTrigger>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <SharedTooltipTrigger
+                      label={pinnedDockCopy.emptyGuide}
+                      render={
+                        <button
+                          type="button"
+                          data-testid="sidebar-pinned-projects-empty"
+                          onClick={() =>
+                            dispatchProjectScopeMenu({ type: "open-changed", open: true })
+                          }
+                          className="flex h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-sidebar-muted-foreground/75 transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-hidden"
+                        />
+                      }
+                    >
+                      <PinIcon className="size-3.5 shrink-0 text-(--sidebar-icon-color)" />
+                      <span className="truncate">{pinnedDockCopy.emptyAction}</span>
+                    </SharedTooltipTrigger>
+                  )
+                ) : undefined
+              }
               environmentScope={
                 allKnownEnvironmentIds.size > 0 ? (
                   <Combobox
@@ -4323,9 +4460,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       />
                     }
                   >
-                    {scopedProjectGroups.length > 1 ? (
+                    {projectTriggerGroups.length > 1 ? (
                       <span className="flex shrink-0">
-                        {scopedProjectGroups.slice(0, 2).map((project, index) => (
+                        {projectTriggerGroups.slice(0, 2).map((project, index) => (
                           <span
                             key={project.projectKey}
                             className={
@@ -4342,13 +4479,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           </span>
                         ))}
                       </span>
-                    ) : scopedProjectGroups[0] ? (
+                    ) : projectTriggerGroups[0] ? (
                       <span className="flex shrink-0">
                         <ProjectFavicon
-                          project={scopedProjectGroups[0]}
+                          project={projectTriggerGroups[0]}
                           fallbackProjects={groupIconFallbacks(
-                            scopedProjectGroups[0].memberProjects,
-                            scopedProjectGroups[0],
+                            projectTriggerGroups[0].memberProjects,
+                            projectTriggerGroups[0],
                           )}
                           className="size-4"
                         />
@@ -4527,6 +4664,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               }}
               onSearchKeyDown={handleThreadSearchKeyDown}
               isSearching={isSearchingThreads}
+              searchOpen={threadSearchOpen}
+              onSearchOpenChange={setThreadSearchOpen}
               searchResultCount={threadSearchResults.length}
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}

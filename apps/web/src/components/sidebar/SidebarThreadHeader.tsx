@@ -1,6 +1,9 @@
 import { useGT } from "gt-react";
 import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
+  useEffect,
+  useRef,
+  useState,
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -17,6 +20,7 @@ import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
+  pinnedProjectsBar?: ReactNode;
   environmentScope?: ReactNode;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
@@ -29,6 +33,8 @@ export interface SidebarThreadHeaderProps {
   onSearchQueryChange: (value: string) => void;
   onSearchKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   isSearching: boolean;
+  searchOpen: boolean;
+  onSearchOpenChange: (open: boolean) => void;
   searchResultCount: number;
   activeSearchResultIndex: number;
   onClearSearch: () => void;
@@ -36,6 +42,7 @@ export interface SidebarThreadHeaderProps {
 
 export function SidebarThreadHeader({
   hasProjects,
+  pinnedProjectsBar,
   environmentScope,
   projectScope,
   onNewThread,
@@ -48,12 +55,18 @@ export function SidebarThreadHeader({
   onSearchQueryChange,
   onSearchKeyDown,
   isSearching,
+  searchOpen,
+  onSearchOpenChange,
   searchResultCount,
   activeSearchResultIndex,
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
   const history = useSearchQueryHistoryStore();
+  const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
+  const historyMenuOpenRef = useRef(false);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const showSearchBar = searchOpen || isSearching || pinnedProjectsBar === undefined;
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
@@ -61,74 +74,135 @@ export function SidebarThreadHeader({
     ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
     : gt`New thread`;
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the newly revealed search input DOM node when search expands
+  useEffect(() => {
+    if (!searchOpen) return;
+    const frameId = requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [searchInputRef, searchOpen]);
+
   return (
-    <div className="flex items-center gap-1">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
-        <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
-        <SidebarInput
-          ref={searchInputRef}
-          nativeInput
-          type="search"
-          value={searchQuery}
-          onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
-          onKeyDown={onSearchKeyDown}
-          placeholder={gt({ context: "search field placeholder" })`Search`}
-          aria-label={gt`Search threads`}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={resultsVisible}
-          aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
-          aria-activedescendant={
-            activeResultExists
-              ? `sidebar-thread-search-result-${activeSearchResultIndex}`
-              : undefined
-          }
-          className="min-w-0 flex-1"
-        />
-        {history.queries.length > 0 ? (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button size="icon-micro" variant="ghost-muted" aria-label={gt`Recent searches`} />
-              }
+    <div className="flex items-start gap-1">
+      {showSearchBar ? (
+        <div
+          ref={searchContainerRef}
+          onBlur={(event) => {
+            if (pinnedProjectsBar === undefined || isSearching || historyMenuOpenRef.current) {
+              return;
+            }
+            const nextTarget = event.relatedTarget;
+            if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
+            onSearchOpenChange(false);
+          }}
+          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-sidebar-row-hover/65 px-2 py-1.5 text-sm font-medium text-sidebar-foreground ring-1 ring-inset ring-ring/70"
+        >
+          <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
+          <SidebarInput
+            ref={searchInputRef}
+            nativeInput
+            type="search"
+            value={searchQuery}
+            onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
+            onKeyDown={onSearchKeyDown}
+            placeholder={gt({ context: "search field placeholder" })`Search`}
+            aria-label={gt`Search threads`}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={resultsVisible}
+            aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
+            aria-activedescendant={
+              activeResultExists
+                ? `sidebar-thread-search-result-${activeSearchResultIndex}`
+                : undefined
+            }
+            className="min-w-0 flex-1"
+          />
+          {history.queries.length > 0 ? (
+            <Menu
+              open={historyMenuOpen}
+              onOpenChange={(open) => {
+                historyMenuOpenRef.current = open;
+                setHistoryMenuOpen(open);
+                if (!open && pinnedProjectsBar !== undefined) {
+                  requestAnimationFrame(() => {
+                    if (
+                      !historyMenuOpenRef.current &&
+                      (searchInputRef.current?.value.trim().length ?? 0) === 0 &&
+                      !searchContainerRef.current?.contains(document.activeElement)
+                    ) {
+                      onSearchOpenChange(false);
+                    }
+                  });
+                }
+              }}
             >
-              <HistoryIcon className="size-3" />
-            </MenuTrigger>
-            <MenuPopup align="end" finalFocus={searchInputRef}>
-              {history.queries.map((query) => (
-                <MenuItem key={query} onClick={() => onSearchQueryChange(query)}>
-                  <MenuItemLabel>{query}</MenuItemLabel>
-                </MenuItem>
-              ))}
-              <MenuSeparator />
-              <MenuItem
-                onClick={() => {
-                  onSearchQueryChange("");
-                  history.clear();
-                }}
+              <MenuTrigger
+                render={
+                  <Button
+                    size="icon-micro"
+                    variant="ghost-muted"
+                    aria-label={gt`Recent searches`}
+                    onPointerDown={() => {
+                      historyMenuOpenRef.current = true;
+                    }}
+                  />
+                }
               >
-                <MenuItemLabel>{gt`Clear search history`}</MenuItemLabel>
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-        ) : null}
-        {isSearching ? (
-          <Button
-            type="button"
-            size="icon-micro"
-            variant="ghost-muted"
-            className="shrink-0"
-            aria-label={gt`Clear thread search`}
-            onClick={() => {
-              onClearSearch();
-              searchInputRef.current?.focus();
-            }}
+                <HistoryIcon className="size-3" />
+              </MenuTrigger>
+              <MenuPopup align="end" finalFocus={searchInputRef}>
+                {history.queries.map((query) => (
+                  <MenuItem key={query} onClick={() => onSearchQueryChange(query)}>
+                    <MenuItemLabel>{query}</MenuItemLabel>
+                  </MenuItem>
+                ))}
+                <MenuSeparator />
+                <MenuItem
+                  onClick={() => {
+                    onSearchQueryChange("");
+                    history.clear();
+                  }}
+                >
+                  <MenuItemLabel>{gt`Clear search history`}</MenuItemLabel>
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+          ) : null}
+          {isSearching || pinnedProjectsBar !== undefined ? (
+            <Button
+              type="button"
+              size="icon-micro"
+              variant="ghost-muted"
+              className="shrink-0"
+              aria-label={isSearching ? gt`Clear thread search` : gt`Close`}
+              onClick={() => {
+                if (isSearching) {
+                  onClearSearch();
+                  searchInputRef.current?.focus();
+                } else {
+                  onSearchOpenChange(false);
+                }
+              }}
+            >
+              <XIcon className="size-3" />
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="flex min-h-8 min-w-0 flex-1 items-center">{pinnedProjectsBar}</div>
+      )}
+      <div className="flex h-8 shrink-0 items-center">
+        {!showSearchBar ? (
+          <SidebarHeaderIconButton
+            label={gt`Search threads`}
+            onClick={() => onSearchOpenChange(true)}
+            data-testid="sidebar-search-toggle"
           >
-            <XIcon className="size-3" />
-          </Button>
+            <SearchIcon className="size-4" />
+          </SidebarHeaderIconButton>
         ) : null}
-      </div>
-      <div className="flex shrink-0 items-center">
         {environmentScope}
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton

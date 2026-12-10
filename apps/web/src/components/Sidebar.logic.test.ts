@@ -35,6 +35,7 @@ import {
   threadGroupDestinations,
   withoutRemovedCheckout,
   buildEnvScopeItems,
+  computePinnedProjectActivityCounts,
   envScopeKey,
   isThreadCompletedUnreplied,
   orderGlobalPinnedThreads,
@@ -43,6 +44,7 @@ import {
   resolveScopedEnvironmentIds,
   sortAttentionThreads,
   sortThreadsByActivityDesc,
+  toggleArcPinnedProjectScope,
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -1241,5 +1243,47 @@ describe("top-left attention and working sidebar sections", () => {
         scopedEnvironmentIds: null,
       }).map((t) => t.id),
     ).toEqual([macThread.id, cloudThread.id]);
+  });
+
+  it("toggles Arc pinned project scope with single-click reset and Shift+click multi-select", () => {
+    expect(toggleArcPinnedProjectScope([], "proj-a", false)).toEqual(["proj-a"]);
+    expect(toggleArcPinnedProjectScope(["proj-a"], "proj-a", false)).toEqual([]);
+    expect(toggleArcPinnedProjectScope(["proj-a"], "proj-b", false)).toEqual(["proj-b"]);
+    expect(toggleArcPinnedProjectScope(["proj-a", "proj-b"], "proj-a", false)).toEqual(["proj-a"]);
+
+    expect(toggleArcPinnedProjectScope(["proj-a"], "proj-b", true)).toEqual(["proj-a", "proj-b"]);
+    expect(toggleArcPinnedProjectScope(["proj-a", "proj-b"], "proj-a", true)).toEqual(["proj-b"]);
+  });
+
+  it("counts attention and working threads per pinned project group", () => {
+    const envA = EnvironmentId.make("env-a");
+    const envB = EnvironmentId.make("env-b");
+    const p1 = ProjectId.make("p1");
+    const p2 = ProjectId.make("p2");
+    const p3 = ProjectId.make("p3");
+
+    const counts = computePinnedProjectActivityCounts({
+      pinnedProjects: [
+        {
+          projectKey: "group-1",
+          memberProjectRefs: [
+            { environmentId: envA, projectId: p1 },
+            { environmentId: envB, projectId: p2 },
+          ],
+        },
+        {
+          projectKey: "group-2",
+          memberProjectRefs: [{ environmentId: envA, projectId: p3 }],
+        },
+      ],
+      attentionThreads: [
+        { environmentId: envA, projectId: p1 },
+        { environmentId: envB, projectId: p2 },
+      ],
+      workingThreads: [{ environmentId: envA, projectId: p3 }],
+    });
+
+    expect(counts.get("group-1")).toEqual({ attentionCount: 2, workingCount: 0 });
+    expect(counts.get("group-2")).toEqual({ attentionCount: 0, workingCount: 1 });
   });
 });

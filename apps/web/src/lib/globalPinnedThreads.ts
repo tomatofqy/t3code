@@ -162,3 +162,41 @@ export function getEnvTriggerText(input: {
   const activeText = input.isZh ? `环境：${joined}` : `Environment: ${joined}`;
   return activeText;
 }
+
+export function getPinnedProjectsDockCopy(input: { readonly isZh: boolean }): {
+  readonly dockName: string;
+  readonly emptyAction: string;
+  readonly emptyGuide: string;
+  readonly clickToReset: string;
+  readonly clickToSelect: string;
+  readonly formatActivity: (attentionCount: number, workingCount: number) => string | null;
+} {
+  if (input.isZh) {
+    return {
+      dockName: "置顶项目",
+      emptyAction: "置顶项目",
+      emptyGuide: "在项目列表中置顶常用项目，直接显示在此处快速切换",
+      clickToReset: "再次点击显示全部 · 右键更多",
+      clickToSelect: "点击切换 · Shift+点击多选 · 右键更多",
+      formatActivity: (attentionCount, workingCount) => {
+        const parts: string[] = [];
+        if (attentionCount > 0) parts.push(`${attentionCount} 待回复`);
+        if (workingCount > 0) parts.push(`${workingCount} 工作中`);
+        return parts.length > 0 ? parts.join(" · ") : null;
+      },
+    };
+  }
+  return {
+    dockName: "Pinned projects",
+    emptyAction: "Pin projects",
+    emptyGuide: "Pin favorite projects to switch quickly from the top bar",
+    clickToReset: "Click again to show all · Right-click for more",
+    clickToSelect: "Click to filter · Shift+click multi-select · Right-click for more",
+    formatActivity: (attentionCount, workingCount) => {
+      const parts: string[] = [];
+      if (attentionCount > 0) parts.push(`${attentionCount} needs reply`);
+      if (workingCount > 0) parts.push(`${workingCount} working`);
+      return parts.length > 0 ? parts.join(" · ") : null;
+    },
+  };
+}

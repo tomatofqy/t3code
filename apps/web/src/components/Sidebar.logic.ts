@@ -1763,3 +1763,65 @@ export function threadGroupDestinations(input: {
       machines.size > 1 ? input.environmentLabel(destination.projectRef.environmentId) : null,
   }));
 }
+
+export function toggleArcPinnedProjectScope(
+  currentScopeKeys: readonly string[],
+  projectKey: string,
+  multiSelect: boolean,
+): string[] {
+  if (multiSelect) {
+    return currentScopeKeys.includes(projectKey)
+      ? currentScopeKeys.filter((candidate) => candidate !== projectKey)
+      : [...currentScopeKeys, projectKey];
+  }
+  if (currentScopeKeys.length === 1 && currentScopeKeys[0] === projectKey) {
+    return [];
+  }
+  return [projectKey];
+}
+
+export interface PinnedProjectActivityCounts {
+  readonly attentionCount: number;
+  readonly workingCount: number;
+}
+
+export function computePinnedProjectActivityCounts(input: {
+  readonly pinnedProjects: ReadonlyArray<{
+    readonly projectKey: string;
+    readonly memberProjectRefs: ReadonlyArray<Pick<ScopedProjectRef, "environmentId" | "projectId">>;
+  }>;
+  readonly attentionThreads: ReadonlyArray<Pick<SidebarThreadSummary, "environmentId" | "projectId">>;
+  readonly workingThreads: ReadonlyArray<Pick<SidebarThreadSummary, "environmentId" | "projectId">>;
+}): Map<string, PinnedProjectActivityCounts> {
+  const projectKeyByMemberKey = new Map<string, string>();
+  for (const project of input.pinnedProjects) {
+    for (const ref of project.memberProjectRefs) {
+      projectKeyByMemberKey.set(`${ref.environmentId}:${ref.projectId}`, project.projectKey);
+    }
+  }
+
+  const attentionByProject = new Map<string, number>();
+  for (const thread of input.attentionThreads) {
+    const projectKey = projectKeyByMemberKey.get(`${thread.environmentId}:${thread.projectId}`);
+    if (projectKey !== undefined) {
+      attentionByProject.set(projectKey, (attentionByProject.get(projectKey) ?? 0) + 1);
+    }
+  }
+
+  const workingByProject = new Map<string, number>();
+  for (const thread of input.workingThreads) {
+    const projectKey = projectKeyByMemberKey.get(`${thread.environmentId}:${thread.projectId}`);
+    if (projectKey !== undefined) {
+      workingByProject.set(projectKey, (workingByProject.get(projectKey) ?? 0) + 1);
+    }
+  }
+
+  const result = new Map<string, PinnedProjectActivityCounts>();
+  for (const project of input.pinnedProjects) {
+    result.set(project.projectKey, {
+      attentionCount: attentionByProject.get(project.projectKey) ?? 0,
+      workingCount: workingByProject.get(project.projectKey) ?? 0,
+    });
+  }
+  return result;
+}
