@@ -9,6 +9,7 @@ export const GLOBAL_PINNED_THREADS_KEY = "t3code:sidebar:global-pinned-threads";
 export const ENV_PINNED_THREADS_KEY = "t3code:sidebar:env-pinned-threads";
 export const ENV_SCOPE_KEYS_KEY = "t3code:sidebar:env-machine-scope-keys";
 export const PINNED_ENV_SCOPES_KEY = "t3code:sidebar:pinned-env-machine-scopes";
+export const PINNED_PROJECT_ORDER_KEY = "t3code:sidebar:pinned-project-order";
 
 const EMPTY_KEYS: ReadonlyArray<string> = [];
 const StringArraySchema = Schema.Array(Schema.String);
@@ -100,6 +101,13 @@ export function usePinnedEnvScopeKeys(): ReadonlyArray<string> {
   return keys;
 }
 
+export function usePinnedProjectOrder(): readonly [
+  ReadonlyArray<string>,
+  (value: ReadonlyArray<string> | ((prev: ReadonlyArray<string>) => ReadonlyArray<string>)) => void,
+] {
+  return useLocalStorage(PINNED_PROJECT_ORDER_KEY, EMPTY_KEYS, StringArraySchema);
+}
+
 export function togglePinnedEnvScopeKey(scopeKey: string): void {
   const current = readLocalStorageValue(PINNED_ENV_SCOPES_KEY, EMPTY_KEYS, StringArraySchema);
   if (current.includes(scopeKey)) {
@@ -176,8 +184,8 @@ export function getPinnedProjectsDockCopy(input: { readonly isZh: boolean }): {
       dockName: "置顶项目",
       emptyAction: "置顶项目",
       emptyGuide: "在项目列表中置顶常用项目，直接显示在此处快速切换",
-      clickToReset: "再次点击显示全部 · 右键更多",
-      clickToSelect: "点击切换 · Shift+点击多选 · 右键更多",
+      clickToReset: "再次点击显示全部 · 拖动排序 · 右键更多",
+      clickToSelect: "点击切换 · 拖动排序 · Shift+点击多选 · 右键更多",
       formatActivity: (attentionCount, workingCount) => {
         const parts: string[] = [];
         if (attentionCount > 0) parts.push(`${attentionCount} 待回复`);
@@ -190,8 +198,8 @@ export function getPinnedProjectsDockCopy(input: { readonly isZh: boolean }): {
     dockName: "Pinned projects",
     emptyAction: "Pin projects",
     emptyGuide: "Pin favorite projects to switch quickly from the top bar",
-    clickToReset: "Click again to show all · Right-click for more",
-    clickToSelect: "Click to filter · Shift+click multi-select · Right-click for more",
+    clickToReset: "Click again to show all · Drag to reorder · Right-click for more",
+    clickToSelect: "Click to filter · Drag to reorder · Shift+click multi-select · Right-click for more",
     formatActivity: (attentionCount, workingCount) => {
       const parts: string[] = [];
       if (attentionCount > 0) parts.push(`${attentionCount} needs reply`);

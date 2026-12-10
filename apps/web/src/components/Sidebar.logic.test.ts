@@ -39,7 +39,9 @@ import {
   envScopeKey,
   isThreadCompletedUnreplied,
   orderGlobalPinnedThreads,
+  orderPinnedProjectGroups,
   parseEnvScopeKeys,
+  reorderPinnedProjectKeys,
   resolveEnvPinnedThreads,
   resolveScopedEnvironmentIds,
   scopesHaveNoEnvironmentOverlap,
@@ -1312,5 +1314,44 @@ describe("top-left attention and working sidebar sections", () => {
         environmentIds: null,
       }),
     ).toBe(false);
+  });
+
+  it("keeps pinned projects in stable order independent of activity and supports drag reorder", () => {
+    const projects = [
+      {
+        projectKey: "proj-c",
+        displayName: "Charlie",
+        memberProjects: [{ pinnedAt: "2026-12-03T00:00:00.000Z" }],
+      },
+      {
+        projectKey: "proj-a",
+        displayName: "Alpha",
+        memberProjects: [{ pinnedAt: "2026-12-01T00:00:00.000Z" }],
+      },
+      {
+        projectKey: "proj-b",
+        displayName: "Bravo",
+        memberProjects: [{ pinnedAt: "2026-12-02T00:00:00.000Z" }],
+      },
+    ];
+
+    // Default order is pinnedAt ascending regardless of input activity order.
+    expect(
+      orderPinnedProjectGroups({ projects, preferredOrder: [] }).map((p) => p.projectKey),
+    ).toEqual(["proj-a", "proj-b", "proj-c"]);
+
+    // Saved manual order wins, and newly pinned projects append after it.
+    expect(
+      orderPinnedProjectGroups({
+        projects,
+        preferredOrder: ["proj-b", "proj-a"],
+      }).map((p) => p.projectKey),
+    ).toEqual(["proj-b", "proj-a", "proj-c"]);
+
+    expect(reorderPinnedProjectKeys(["proj-a", "proj-b", "proj-c"], "proj-c", "proj-a")).toEqual([
+      "proj-c",
+      "proj-a",
+      "proj-b",
+    ]);
   });
 });

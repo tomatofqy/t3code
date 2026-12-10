@@ -1837,3 +1837,56 @@ export function scopesHaveNoEnvironmentOverlap(input: {
     project.memberProjectRefs.some((ref) => input.environmentIds!.has(ref.environmentId)),
   );
 }
+
+/**
+ * Keeps pinned projects in a fixed, activity-independent order:
+ * explicit user drag order first, then earliest `pinnedAt` ascending so newly pinned
+ * projects append to the end without shifting existing muscle-memory positions.
+ */
+export function orderPinnedProjectGroups<
+  TProject extends {
+    readonly projectKey: string;
+    readonly displayName: string;
+    readonly memberProjects: ReadonlyArray<{ readonly pinnedAt?: string | null | undefined }>;
+  },
+>(input: {
+  readonly projects: readonly TProject[];
+  readonly preferredOrder: readonly string[];
+}): TProject[] {
+  const rankByKey = new Map(input.preferredOrder.map((key, index) => [key, index] as const));
+  const earliestPinnedAtMs = (project: TProject): number => {
+    let earliest = Number.MAX_SAFE_INTEGER;
+    for (const member of project.memberProjects) {
+      if (!member.pinnedAt) continue;
+      const ms = Date.parse(member.pinnedAt);
+      if (!Number.isNaN(ms) && ms < earliest) earliest = ms;
+    }
+    return earliest;
+  };
+  return [...input.projects].sort((left, right) => {
+    const leftRank = rankByKey.get(left.projectKey) ?? Number.MAX_SAFE_INTEGER;
+    const rightRank = rankByKey.get(right.projectKey) ?? Number.MAX_SAFE_INTEGER;
+    if (leftRank !== rightRank) return leftRank - rightRank;
+    const pinnedDiff = earliestPinnedAtMs(left) - earliestPinnedAtMs(right);
+    if (pinnedDiff !== 0) return pinnedDiff;
+    return (
+      left.displayName.localeCompare(right.displayName) ||
+      left.projectKey.localeCompare(right.projectKey)
+    );
+  });
+}
+
+export function reorderPinnedProjectKeys(
+  currentOrderedKeys: readonly string[],
+  draggedKey: string,
+  targetKey: string,
+): string[] {
+  if (draggedKey === targetKey) return [...currentOrderedKeys];
+  const fromIndex = currentOrderedKeys.indexOf(draggedKey);
+  const toIndex = currentOrderedKeys.indexOf(targetKey);
+  if (fromIndex === -1 || toIndex === -1) return [...currentOrderedKeys];
+  const next = [...currentOrderedKeys];
+  next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, draggedKey);
+  return next;
+}

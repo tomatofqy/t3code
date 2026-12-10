@@ -196,7 +196,7 @@ export function SidebarThreadHeader({
       <div className="flex h-8 shrink-0 items-center">
         {!showSearchBar ? (
           <>
-            <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-sidebar-foreground/10" />
+            <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" />
             <SidebarHeaderIconButton
               label={gt`Search threads`}
               onClick={() => onSearchOpenChange(true)}

@@ -244,7 +244,9 @@ import {
   computePinnedProjectActivityCounts,
   envScopeKey,
   orderGlobalPinnedThreads,
+  orderPinnedProjectGroups,
   parseEnvScopeKeys,
+  reorderPinnedProjectKeys,
   resolveEnvPinnedThreads,
   resolveScopedEnvironmentIds,
   resolveThreadLastVisitedAt,
@@ -359,6 +361,7 @@ import {
   useEnvScopeKeys,
   useGlobalPinnedThreadKeys,
   usePinnedEnvScopeKeys,
+  usePinnedProjectOrder,
 } from "../lib/globalPinnedThreads";
 import {
   draftTerminalLabel,
@@ -1186,6 +1189,7 @@ function useSidebarLookups() {
   const serverConfigs = useServerConfigs();
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const projectGroups = useSidebarProjectGroups();
+  const [pinnedProjectOrder] = usePinnedProjectOrder();
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const environmentLabelById = new Map(
@@ -1222,10 +1226,19 @@ function useSidebarLookups() {
       });
     }),
   );
+  const pickableGroups = pickableProjectGroups(projectGroups);
+  const stablePinnedGroups = orderPinnedProjectGroups({
+    projects: pickableGroups.filter((project) => project.pinned),
+    preferredOrder: pinnedProjectOrder,
+  });
+  const orderedPickableGroups = [
+    ...stablePinnedGroups,
+    ...pickableGroups.filter((project) => !project.pinned),
+  ];
   const projectScopeItems = [
     { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt`Add project` },
     { value: "all", label: gt`All projects` },
-    ...pickableProjectGroups(projectGroups).map((project) => ({
+    ...orderedPickableGroups.map((project) => ({
       value: project.projectKey,
       label: project.displayName,
     })),
@@ -1430,6 +1443,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const [envScopeKeys, setEnvScopeKeys] = useEnvScopeKeys();
   const pinnedEnvScopeKeys = usePinnedEnvScopeKeys();
+  const [pinnedProjectOrder, setPinnedProjectOrder] = usePinnedProjectOrder();
+  const [draggedPinnedProjectKey, setDraggedPinnedProjectKey] = useState<string | null>(null);
+  const [dragOverPinnedProjectKey, setDragOverPinnedProjectKey] = useState<string | null>(null);
   const projectScopeFilter = useComboboxFilter();
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
@@ -4160,7 +4176,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const match = rawEnvScopeItems.find((item) => item.value === key);
     return match && match.kind === "env" ? [match] : [];
   });
-  const pinnedProjectGroups = scopeGroups.filter((project) => project.pinned);
+  const pinnedProjectGroups = orderPinnedProjectGroups({
+    projects: scopeGroups.filter((project) => project.pinned),
+    preferredOrder: pinnedProjectOrder,
+  });
   const pinnedProjectKeySet = new Set(pinnedProjectGroups.map((project) => project.projectKey));
   const pinnedProjectActivity = computePinnedProjectActivityCounts({
     pinnedProjects: pinnedProjectGroups,
@@ -4299,6 +4318,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             render={
                               <button
                                 type="button"
+                                draggable
                                 aria-label={project.displayName}
                                 aria-pressed={isSelected}
                                 data-testid={`sidebar-pinned-project-${project.projectKey}`}
@@ -4311,6 +4331,53 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     ),
                                   );
                                 }}
+                                onDragStart={(event) => {
+                                  setDraggedPinnedProjectKey(project.projectKey);
+                                  event.dataTransfer.effectAllowed = "move";
+                                  event.dataTransfer.setData(
+                                    "text/x-t3-pinned-project",
+                                    project.projectKey,
+                                  );
+                                }}
+                                onDragOver={(event) => {
+                                  if (
+                                    draggedPinnedProjectKey === null ||
+                                    draggedPinnedProjectKey === project.projectKey
+                                  ) {
+                                    return;
+                                  }
+                                  event.preventDefault();
+                                  event.dataTransfer.dropEffect = "move";
+                                  if (dragOverPinnedProjectKey !== project.projectKey) {
+                                    setDragOverPinnedProjectKey(project.projectKey);
+                                  }
+                                }}
+                                onDragLeave={() => {
+                                  if (dragOverPinnedProjectKey === project.projectKey) {
+                                    setDragOverPinnedProjectKey(null);
+                                  }
+                                }}
+                                onDrop={(event) => {
+                                  const sourceKey =
+                                    draggedPinnedProjectKey ??
+                                    event.dataTransfer.getData("text/x-t3-pinned-project");
+                                  setDraggedPinnedProjectKey(null);
+                                  setDragOverPinnedProjectKey(null);
+                                  if (!sourceKey || sourceKey === project.projectKey) return;
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  setPinnedProjectOrder(
+                                    reorderPinnedProjectKeys(
+                                      pinnedProjectGroups.map((item) => item.projectKey),
+                                      sourceKey,
+                                      project.projectKey,
+                                    ),
+                                  );
+                                }}
+                                onDragEnd={() => {
+                                  setDraggedPinnedProjectKey(null);
+                                  setDragOverPinnedProjectKey(null);
+                                }}
                                 onContextMenu={(event) => {
                                   event.preventDefault();
                                   event.stopPropagation();
@@ -4321,11 +4388,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   );
                                 }}
                                 className={cn(
-                                  "relative flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md outline-hidden ring-ring transition-[background-color,box-shadow,color,transform] duration-150 active:scale-95 focus-visible:ring-2 focus-visible:ring-inset",
+                                  "relative flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md outline-hidden ring-ring transition-[background-color,box-shadow,color,transform,opacity] duration-150 active:scale-95 focus-visible:ring-2 focus-visible:ring-inset",
                                   compactPinnedDock ? "w-7" : "min-w-7 flex-1 max-w-11",
-                                  isSelected
-                                    ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs ring-1 ring-inset ring-primary/45"
-                                    : "bg-sidebar-row-hover/50 text-sidebar-muted-foreground ring-1 ring-inset ring-sidebar-foreground/5 hover:bg-sidebar-row-hover/85 hover:text-sidebar-foreground hover:ring-sidebar-foreground/10",
+                                  draggedPinnedProjectKey === project.projectKey && "opacity-50",
+                                  dragOverPinnedProjectKey === project.projectKey
+                                    ? "bg-sidebar-row-active text-sidebar-foreground ring-2 ring-inset ring-primary/70"
+                                    : isSelected
+                                      ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs ring-1 ring-inset ring-primary/45"
+                                      : "bg-sidebar-row-hover/50 text-sidebar-muted-foreground ring-1 ring-inset ring-sidebar-foreground/5 hover:bg-sidebar-row-hover/85 hover:text-sidebar-foreground hover:ring-sidebar-foreground/10",
                                 )}
                               />
                             }
@@ -4787,7 +4857,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onClearSearch={clearThreadSearch}
             />
             </SidebarGroup>
-            <div aria-hidden className="h-px w-full bg-sidebar-border/65" />
+            <div aria-hidden className="h-px w-full bg-border" />
           </>
         }
       >
@@ -5432,7 +5502,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           key="top-priority-divider"
                           aria-hidden
                           data-thread-selection-safe
-                          className="-mx-(--sidebar-content-inset) my-2 h-px list-none bg-sidebar-border/65"
+                          className="-mx-(--sidebar-content-inset) my-2 h-px list-none bg-border"
                         />,
                       );
                     }
@@ -5836,7 +5906,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             aria-hidden
                             data-thread-selection-safe
                             className={cn(
-                              "-mx-(--sidebar-content-inset) h-px list-none bg-sidebar-border/65",
+                              "-mx-(--sidebar-content-inset) h-px list-none bg-border",
                               pushAllThreadsToBottom ? "mt-auto mb-1.5" : "my-1.5",
                             )}
                           />,
