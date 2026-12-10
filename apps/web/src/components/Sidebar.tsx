@@ -4787,10 +4787,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onClearSearch={clearThreadSearch}
             />
             </SidebarGroup>
-            <div
-              aria-hidden
-              className="mx-3.5 h-px bg-linear-to-r from-transparent via-sidebar-foreground/10 to-transparent"
-            />
+            <div aria-hidden className="h-px w-full bg-sidebar-border/65" />
           </>
         }
       >
@@ -5435,7 +5432,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           key="top-priority-divider"
                           aria-hidden
                           data-thread-selection-safe
-                          className="mx-2.5 my-2 h-px list-none bg-linear-to-r from-transparent via-sidebar-foreground/15 to-transparent"
+                          className="-mx-(--sidebar-content-inset) my-2 h-px list-none bg-sidebar-border/65"
                         />,
                       );
                     }
@@ -5839,7 +5836,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             aria-hidden
                             data-thread-selection-safe
                             className={cn(
-                              "mx-2.5 h-px list-none bg-linear-to-r from-transparent via-sidebar-foreground/15 to-transparent",
+                              "-mx-(--sidebar-content-inset) h-px list-none bg-sidebar-border/65",
                               pushAllThreadsToBottom ? "mt-auto mb-1.5" : "my-1.5",
                             )}
                           />,
