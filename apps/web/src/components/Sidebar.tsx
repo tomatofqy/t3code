@@ -803,9 +803,9 @@ function useSidebarThreads(input: {
           };
         });
   const orderedThreads = [
+    ...visibleGlobalPinnedThreads,
     ...visibleAttentionThreads,
     ...visibleWorkingThreads,
-    ...visibleGlobalPinnedThreads,
     ...visibleEnvPinnedThreads,
     ...visiblePinnedThreads,
     ...(projectFolders === null
@@ -835,9 +835,9 @@ function useSidebarThreads(input: {
     globalPinnedKeySet,
     envPinnedKeySet,
     searchableThreads: [
+      ...globalPinnedThreads,
       ...attentionThreads,
       ...workingThreads,
-      ...globalPinnedThreads,
       ...envPinnedThreads,
       ...pinnedThreads,
       ...activeThreads,
@@ -5363,92 +5363,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const globalPinnedSectionLabel = isZhLocale ? "全局置顶" : "Global pinned";
                     const readSectionLabel = isZhLocale ? "已阅" : "Read";
                     const allThreadsSectionLabel = isZhLocale ? "所有会话" : "All threads";
-                    const hasTopPriorityThreads =
-                      attentionThreads.length +
-                        workingThreads.length +
-                        globalPinnedThreads.length >
-                      0;
-                    if (attentionThreads.length > 0) {
+                    let hasPreviousSection = draftIds.length > 0;
+                    const pushSectionDivider = (key: string, pushToBottom = false) => {
                       items.push(
                         <li
-                          key="attention-section-header"
+                          key={key}
+                          aria-hidden
                           data-thread-selection-safe
-                          data-testid="sidebar-attention-header"
-                          className="relative mx-0.5 h-8 list-none"
-                        >
-                          <CollapsibleSectionHeader
-                            data-sidebar-row="shelf:attention"
-                            data-testid="sidebar-attention-shelf-toggle"
-                            expanded={attentionGroupExpanded}
-                            onClick={toggleAttentionGroup}
-                            tone="emphasized"
-                            accessory={
-                              <span className="font-medium text-success-foreground tabular-nums">
-                                {attentionThreads.length}
-                              </span>
-                            }
-                          >
-                            <span className="inline-flex items-center gap-1.5">
-                              <span
-                                aria-hidden
-                                className="size-1.5 shrink-0 rounded-full bg-success"
-                              />
-                              <span className="truncate">{attentionSectionLabel}</span>
-                            </span>
-                          </CollapsibleSectionHeader>
-                        </li>,
-                      );
-                      for (const thread of visibleAttentionThreads) {
-                        items.push(renderThreadRow(thread, "attention"));
-                      }
-                    }
-                    if (workingThreads.length > 0) {
-                      items.push(
-                        <li
-                          key="working-section-header"
-                          data-thread-selection-safe
-                          data-testid="sidebar-working-header"
                           className={cn(
-                            "relative mx-0.5 h-8 list-none",
-                            attentionThreads.length > 0 && "mt-1",
+                            "-mx-(--sidebar-content-inset) list-none",
+                            pushToBottom ? "mt-auto pt-1.5 pb-1" : "py-1",
                           )}
                         >
-                          <CollapsibleSectionHeader
-                            data-sidebar-row="shelf:working"
-                            data-testid="sidebar-working-shelf-toggle"
-                            expanded={workingGroupExpanded}
-                            onClick={toggleWorkingGroup}
-                            tone="emphasized"
-                            accessory={
-                              <span className="font-medium text-info-foreground tabular-nums">
-                                {workingThreads.length}
-                              </span>
-                            }
-                          >
-                            <span className="inline-flex items-center gap-1.5">
-                              <span
-                                aria-hidden
-                                className="size-1.5 shrink-0 animate-pulse rounded-full bg-info"
-                              />
-                              <span className="truncate">{workingSectionLabel}</span>
-                            </span>
-                          </CollapsibleSectionHeader>
+                          <div className="h-px w-full bg-border" />
                         </li>,
                       );
-                      for (const thread of visibleWorkingThreads) {
-                        items.push(renderThreadRow(thread, "working"));
-                      }
-                    }
+                    };
                     if (globalPinnedThreads.length > 0) {
+                      if (hasPreviousSection) pushSectionDivider("global-pinned-divider");
+                      hasPreviousSection = true;
                       items.push(
                         <li
                           key="global-pinned-section-header"
                           data-thread-selection-safe
                           data-testid="sidebar-global-pinned-header"
-                          className={cn(
-                            "relative mx-0.5 h-8 list-none",
-                            (attentionThreads.length > 0 || workingThreads.length > 0) && "mt-1",
-                          )}
+                          className="relative mx-0.5 h-8 list-none"
                         >
                           <CollapsibleSectionHeader
                             data-sidebar-row="shelf:global-pinned"
@@ -5483,6 +5422,78 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         );
                       }
                     }
+                    if (attentionThreads.length > 0) {
+                      if (hasPreviousSection) pushSectionDivider("attention-divider");
+                      hasPreviousSection = true;
+                      items.push(
+                        <li
+                          key="attention-section-header"
+                          data-thread-selection-safe
+                          data-testid="sidebar-attention-header"
+                          className="relative mx-0.5 h-8 list-none"
+                        >
+                          <CollapsibleSectionHeader
+                            data-sidebar-row="shelf:attention"
+                            data-testid="sidebar-attention-shelf-toggle"
+                            expanded={attentionGroupExpanded}
+                            onClick={toggleAttentionGroup}
+                            tone="emphasized"
+                            accessory={
+                              <span className="font-medium text-success-foreground tabular-nums">
+                                {attentionThreads.length}
+                              </span>
+                            }
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                aria-hidden
+                                className="size-1.5 shrink-0 rounded-full bg-success"
+                              />
+                              <span className="truncate">{attentionSectionLabel}</span>
+                            </span>
+                          </CollapsibleSectionHeader>
+                        </li>,
+                      );
+                      for (const thread of visibleAttentionThreads) {
+                        items.push(renderThreadRow(thread, "attention"));
+                      }
+                    }
+                    if (workingThreads.length > 0) {
+                      if (hasPreviousSection) pushSectionDivider("working-divider");
+                      hasPreviousSection = true;
+                      items.push(
+                        <li
+                          key="working-section-header"
+                          data-thread-selection-safe
+                          data-testid="sidebar-working-header"
+                          className="relative mx-0.5 h-8 list-none"
+                        >
+                          <CollapsibleSectionHeader
+                            data-sidebar-row="shelf:working"
+                            data-testid="sidebar-working-shelf-toggle"
+                            expanded={workingGroupExpanded}
+                            onClick={toggleWorkingGroup}
+                            tone="emphasized"
+                            accessory={
+                              <span className="font-medium text-info-foreground tabular-nums">
+                                {workingThreads.length}
+                              </span>
+                            }
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                aria-hidden
+                                className="size-1.5 shrink-0 animate-pulse rounded-full bg-info"
+                              />
+                              <span className="truncate">{workingSectionLabel}</span>
+                            </span>
+                          </CollapsibleSectionHeader>
+                        </li>,
+                      );
+                      for (const thread of visibleWorkingThreads) {
+                        items.push(renderThreadRow(thread, "working"));
+                      }
+                    }
                     const singleFilteredEnvId =
                       selectedEnvIds.size === 1
                         ? ([...selectedEnvIds][0] as EnvironmentId)
@@ -5503,20 +5514,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       !hasScopedPins &&
                       readCount === 0 &&
                       !hasProjectFolders;
-                    if (
-                      hasTopPriorityThreads &&
-                      (hasScopedPins || readCount > 0 || hasProjectFolders || showScopedEmptyHint)
-                    ) {
-                      items.push(
-                        <li
-                          key="top-priority-divider"
-                          aria-hidden
-                          data-thread-selection-safe
-                          className="-mx-(--sidebar-content-inset) my-2 h-px list-none bg-border"
-                        />,
-                      );
-                    }
                     if (envPinnedThreads.length > 0) {
+                      if (hasPreviousSection) pushSectionDivider("env-pinned-divider");
+                      hasPreviousSection = true;
                       items.push(
                         <li
                           key="env-pinned-section-header"
@@ -5561,6 +5561,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                     }
                     if (readCount > 0 || hasProjectFolders) {
+                      if (hasPreviousSection) pushSectionDivider("read-divider");
+                      hasPreviousSection = true;
                       items.push(
                         <li
                           key="read-section-header"
@@ -5580,6 +5582,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         </li>,
                       );
                     } else if (showScopedEmptyHint) {
+                      if (hasPreviousSection) pushSectionDivider("scoped-empty-divider");
+                      hasPreviousSection = true;
                       const scopeNameParts = [
                         ...scopedProjectGroups.map((project) => project.displayName),
                         ...activeEnvScopeKeys.map(
@@ -5818,11 +5822,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "snoozed-header":
+                          pushSectionDivider("snoozed-divider", true);
+                          hasPreviousSection = true;
                           items.push(
                             <SidebarSectionHeader
                               key="snoozed-shelf-header"
                               marker="snoozed-header"
-                              className="mt-auto"
                               label={gt({ context: "sidebar section" })`Snoozed`}
                               count={snoozedThreads.length}
                               toggle={{
@@ -5833,11 +5838,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "settled-header":
+                          pushSectionDivider("settled-divider", snoozedThreads.length === 0);
+                          hasPreviousSection = true;
                           items.push(
                             <SidebarSectionHeader
                               key="settled-shelf-header"
                               marker="settled-header"
-                              className={cn(snoozedThreads.length === 0 && "mt-auto")}
                               label={gt({ context: "sidebar section" })`Settled`}
                               count={settledCount}
                               dragging={from !== null}
@@ -5909,28 +5915,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     if (showAllThreadsShelf) {
                       const pushAllThreadsToBottom = sidebarListItems.length === 0;
-                      if (sidebarListItems.length > 0 || hasTopPriorityThreads) {
-                        items.push(
-                          <li
-                            key="all-threads-divider"
-                            aria-hidden
-                            data-thread-selection-safe
-                            className={cn(
-                              "-mx-(--sidebar-content-inset) h-px list-none bg-border",
-                              pushAllThreadsToBottom ? "mt-auto mb-1.5" : "my-1.5",
-                            )}
-                          />,
-                        );
+                      if (hasPreviousSection || pushAllThreadsToBottom) {
+                        pushSectionDivider("all-threads-divider", pushAllThreadsToBottom);
                       }
                       items.push(
                         <li
                           key="all-threads-section-header"
                           data-thread-selection-safe
                           data-testid="sidebar-all-threads-header"
-                          className={cn(
-                            "relative mx-0.5 h-8 list-none",
-                            pushAllThreadsToBottom && !hasTopPriorityThreads && "mt-auto",
-                          )}
+                          className="relative mx-0.5 h-8 list-none"
                         >
                           <CollapsibleSectionHeader
                             data-sidebar-row="shelf:all-threads"
