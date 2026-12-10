@@ -249,3 +249,31 @@ export function getScopedEmptyCopy(input: {
         actionKind: "clear",
       };
 }
+
+export function getActiveSpaceCopy(input: {
+  readonly isZh: boolean;
+  readonly projectNames: readonly string[];
+  readonly envNames: readonly string[];
+}): {
+  readonly name: string;
+  readonly secondary: string | null;
+  readonly clearAction: string;
+} {
+  const projectPart = input.projectNames.join(", ");
+  const envPart = input.envNames.join(", ");
+  const name =
+    projectPart && envPart ? `${projectPart} · ${envPart}` : projectPart || envPart;
+  const secondary = input.isZh
+    ? projectPart && envPart
+      ? `项目：${projectPart} · 环境：${envPart}`
+      : projectPart
+        ? `当前项目 Space · 点击 × 显示全部`
+        : `当前环境 Space · 点击 × 显示全部`
+    : projectPart && envPart
+      ? `Projects: ${projectPart} · Environments: ${envPart}`
+      : projectPart
+        ? "Current project space · Click × to show all"
+        : "Current environment space · Click × to show all";
+  const clearAction = input.isZh ? "退出当前 Space（显示全部）" : "Exit space (show all)";
+  return { name, secondary, clearAction };
+}

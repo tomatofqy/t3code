@@ -317,7 +317,11 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
-import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
+import {
+  SidebarChromeFooter,
+  SidebarChromeHeader,
+  type SidebarActiveSpace,
+} from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
@@ -341,6 +345,7 @@ import {
   addEnvPinnedThreadKeys,
   addGlobalPinnedThreadKeys,
   clearAllCustomThreadPins,
+  getActiveSpaceCopy,
   getCustomPinMenuCopy,
   getCustomUnpinText,
   getEnvTriggerText,
@@ -4167,9 +4172,85 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ? scopedProjectGroups
     : scopedProjectGroups.filter((project) => !pinnedProjectKeySet.has(project.projectKey));
   const compactPinnedDock = pinnedProjectGroups.length > 4;
+  const activeSpace: SidebarActiveSpace | null = (() => {
+    if (scopedProjectGroups.length === 0 && activeEnvTriggerItems.length === 0) {
+      return null;
+    }
+    const envNames = activeEnvTriggerItems.map((item) => item.label);
+    const projectNames = scopedProjectGroups.map((project) => project.displayName);
+    const spaceCopy = getActiveSpaceCopy({
+      isZh: isZhLocale,
+      projectNames,
+      envNames,
+    });
+    const projectEnvLabels =
+      scopedProjectGroups.length === 1 && activeEnvTriggerItems.length === 0
+        ? [
+            ...new Set(
+              scopedProjectGroups[0]!.memberProjects.flatMap((member) => {
+                const label = environmentLabelById.get(member.environmentId);
+                return label ? [label] : [];
+              }),
+            ),
+          ]
+        : [];
+    const icon: ReactNode =
+      scopedProjectGroups.length > 1 ? (
+        <span className="flex shrink-0">
+          {scopedProjectGroups.slice(0, 2).map((project, index) => (
+            <span
+              key={project.projectKey}
+              className={
+                index === 0 ? "flex" : "-ml-1 flex rounded-[25%] bg-sidebar ring-2 ring-sidebar"
+              }
+            >
+              <ProjectFavicon
+                project={project}
+                fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
+                className="size-3.5"
+              />
+            </span>
+          ))}
+        </span>
+      ) : scopedProjectGroups[0] ? (
+        <ProjectFavicon
+          project={scopedProjectGroups[0]}
+          fallbackProjects={groupIconFallbacks(
+            scopedProjectGroups[0].memberProjects,
+            scopedProjectGroups[0],
+          )}
+          className="size-4 shrink-0"
+        />
+      ) : (
+        <EnvironmentMachineIcon
+          kind={activeEnvTriggerItems[0]!.machineKind}
+          className="size-4 shrink-0 text-primary"
+        />
+      );
+    return {
+      icon,
+      name: spaceCopy.name,
+      tooltip: (
+        <span className="flex flex-col gap-0.5">
+          <span className="font-medium">{spaceCopy.name}</span>
+          {projectEnvLabels.length > 0 ? (
+            <span className="text-muted-foreground">{projectEnvLabels.join(", ")}</span>
+          ) : null}
+          {spaceCopy.secondary ? (
+            <span className="text-muted-foreground">{spaceCopy.secondary}</span>
+          ) : null}
+        </span>
+      ),
+      clearAction: spaceCopy.clearAction,
+      onClear: () => {
+        setEnvScopeKeys([]);
+        setProjectScopeKeys([]);
+      },
+    };
+  })();
   return (
     <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+      <SidebarChromeHeader isElectron={isElectron} activeSpace={activeSpace} />
       <SidebarContent
         ref={sidebarContentRef}
         className="min-h-full"

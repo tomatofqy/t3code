@@ -1,4 +1,10 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChartNoAxesColumnIcon,
+  SettingsIcon,
+  XIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -45,10 +51,20 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
+export interface SidebarActiveSpace {
+  readonly icon: ReactNode;
+  readonly name: string;
+  readonly tooltip: ReactNode;
+  readonly clearAction: string;
+  readonly onClear: () => void;
+}
+
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
+  activeSpace,
 }: {
   isElectron: boolean;
+  activeSpace?: SidebarActiveSpace | null;
 }) {
   const stageLabel = useEnvironmentStageLabel();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
@@ -78,10 +94,14 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="flex shrink-0 items-center gap-1">
-          <SidebarBrand onBackdrop={backdropVariant !== null} />
+        <div className="flex min-w-0 max-w-full items-center gap-1">
+          {activeSpace ? (
+            <SidebarSpaceHeading space={activeSpace} onBackdrop={backdropVariant !== null} />
+          ) : (
+            <SidebarBrand onBackdrop={backdropVariant !== null} />
+          )}
           {isElectron ? (
-            <div className="hidden items-center md:flex">
+            <div className="hidden shrink-0 items-center md:flex">
               <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
               <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
             </div>
@@ -98,6 +118,55 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
     </div>
   );
 });
+
+function SidebarSpaceHeading({
+  space,
+  onBackdrop,
+}: {
+  space: SidebarActiveSpace;
+  onBackdrop: boolean;
+}) {
+  return (
+    <div
+      data-testid="sidebar-active-space-heading"
+      className={cn(
+        "relative z-10 flex h-7 min-w-0 items-center gap-1 md:ml-(--workspace-titlebar-content-left)",
+        onBackdrop ? "text-white" : "text-foreground",
+      )}
+    >
+      <SharedTooltipTrigger
+        label={space.tooltip}
+        side="bottom"
+        render={
+          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-sm font-semibold tracking-tight" />
+        }
+      >
+        <span className="flex shrink-0 items-center">{space.icon}</span>
+        <span className="min-w-0 truncate">{space.name}</span>
+      </SharedTooltipTrigger>
+      <SharedTooltipTrigger
+        label={space.clearAction}
+        side="bottom"
+        render={
+          <button
+            type="button"
+            aria-label={space.clearAction}
+            data-testid="sidebar-active-space-clear"
+            onClick={space.onClear}
+            className={cn(
+              "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md outline-hidden ring-ring transition-colors focus-visible:ring-2 focus-visible:ring-inset [-webkit-app-region:no-drag]",
+              onBackdrop
+                ? "text-white/75 hover:bg-white/15 hover:text-white"
+                : "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+            )}
+          />
+        }
+      >
+        <XIcon className="size-3" />
+      </SharedTooltipTrigger>
+    </div>
+  );
+}
 
 export function SidebarBrandWidthProbe({
   isElectron,
