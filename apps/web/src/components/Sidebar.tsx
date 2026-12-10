@@ -1014,12 +1014,28 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
           preferredIds: optimisticDrop.order,
           getId: threadShellKey,
         });
+  // Globally pinned threads stay anchored in Global Pinned instead of jumping back
+  // and forth into Working / Needs Reply as their run status changes.
+  const globalPinnedCandidates = [
+    ...globalPartition.workingThreads,
+    ...globalPartition.pinnedThreads,
+    ...globalPartition.activeThreads,
+  ];
+  const globalPinnedThreads = orderGlobalPinnedThreads(globalPinnedCandidates, globalPinnedKeys);
+  const globalPinnedThreadKeySet = new Set(globalPinnedThreads.map(threadShellKey));
+  const baseWorkingThreads = globalPartition.workingThreads.filter(
+    (thread) => !globalPinnedThreadKeySet.has(threadShellKey(thread)),
+  );
   const promotedWorking: EnvironmentThreadShell[] = [];
   const attentionCandidates: EnvironmentThreadShell[] = [];
   const rawAttentionKeys = new Set<string>();
-  const topPriorityKeys = new Set<string>(globalPartition.workingThreads.map(threadShellKey));
+  const topPriorityKeys = new Set<string>([
+    ...globalPinnedThreadKeySet,
+    ...baseWorkingThreads.map(threadShellKey),
+  ]);
   const inspectGlobalCandidate = (thread: EnvironmentThreadShell) => {
     const key = threadShellKey(thread);
+    if (globalPinnedThreadKeySet.has(key)) return;
     const heldByManualDrop =
       optimisticDrop?.key === key &&
       (optimisticDrop.section === "pinned" || optimisticDrop.section === "active");
@@ -1041,12 +1057,6 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   };
   for (const thread of globalPartition.pinnedThreads) inspectGlobalCandidate(thread);
   for (const thread of globalPartition.activeThreads) inspectGlobalCandidate(thread);
-  const globalPinnedCandidates = [
-    ...globalPartition.pinnedThreads,
-    ...globalPartition.activeThreads,
-  ].filter((thread) => !topPriorityKeys.has(threadShellKey(thread)));
-  const globalPinnedThreads = orderGlobalPinnedThreads(globalPinnedCandidates, globalPinnedKeys);
-  for (const thread of globalPinnedThreads) topPriorityKeys.add(threadShellKey(thread));
   // When an environment filter is active, scoped env pins span all projects in
   // the selected environments; otherwise they follow the active project scope.
   const scopedPinSource =
@@ -1070,8 +1080,8 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   );
   const workingThreads =
     promotedWorking.length > 0
-      ? sortWorkingThreadsBySend([...globalPartition.workingThreads, ...promotedWorking])
-      : globalPartition.workingThreads;
+      ? sortWorkingThreadsBySend([...baseWorkingThreads, ...promotedWorking])
+      : baseWorkingThreads;
   const attentionThreads = sortAttentionThreads(attentionCandidates);
   const allThreadsChronological = sortThreadsByActivityDesc(globalPartition.visibleThreads);
   const draggableThreadKeys = resolveSidebarReorderableThreadKeys({
