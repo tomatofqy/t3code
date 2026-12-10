@@ -96,7 +96,7 @@ export function SidebarThreadHeader({
             if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
             onSearchOpenChange(false);
           }}
-          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-sidebar-row-hover/65 px-2 py-1.5 text-sm font-medium text-sidebar-foreground ring-1 ring-inset ring-ring/70"
+          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-sidebar-row-hover/65 px-2 py-1.5 text-sm font-medium text-sidebar-foreground ring-1 ring-inset ring-sidebar-foreground/15 focus-within:ring-ring/70"
         >
           <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
           <SidebarInput
@@ -195,13 +195,16 @@ export function SidebarThreadHeader({
       )}
       <div className="flex h-8 shrink-0 items-center">
         {!showSearchBar ? (
-          <SidebarHeaderIconButton
-            label={gt`Search threads`}
-            onClick={() => onSearchOpenChange(true)}
-            data-testid="sidebar-search-toggle"
-          >
-            <SearchIcon className="size-4" />
-          </SidebarHeaderIconButton>
+          <>
+            <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-sidebar-foreground/10" />
+            <SidebarHeaderIconButton
+              label={gt`Search threads`}
+              onClick={() => onSearchOpenChange(true)}
+              data-testid="sidebar-search-toggle"
+            >
+              <SearchIcon className="size-4" />
+            </SidebarHeaderIconButton>
+          </>
         ) : null}
         {environmentScope}
         {hasProjects ? projectScope : null}

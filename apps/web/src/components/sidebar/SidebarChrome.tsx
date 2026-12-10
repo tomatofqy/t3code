@@ -94,26 +94,26 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="flex min-w-0 max-w-full items-center gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {activeSpace ? (
             <SidebarSpaceHeading space={activeSpace} onBackdrop={backdropVariant !== null} />
           ) : (
             <SidebarBrand onBackdrop={backdropVariant !== null} />
           )}
+          {pillLabel ? (
+            <div className="flex h-7 shrink-0 items-center">
+              <Badge data-environment-identification="pill" size="sm" variant="secondary">
+                {pillLabel}
+              </Badge>
+            </div>
+          ) : null}
           {isElectron ? (
-            <div className="hidden shrink-0 items-center md:flex">
+            <div className="ml-auto hidden shrink-0 items-center md:flex">
               <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
               <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
             </div>
           ) : null}
         </div>
-        {pillLabel ? (
-          <div className="ml-1 flex h-7 items-center">
-            <Badge data-environment-identification="pill" size="sm" variant="secondary">
-              {pillLabel}
-            </Badge>
-          </div>
-        ) : null}
       </div>
     </div>
   );
@@ -154,10 +154,10 @@ function SidebarSpaceHeading({
             data-testid="sidebar-active-space-clear"
             onClick={space.onClear}
             className={cn(
-              "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md outline-hidden ring-ring transition-colors focus-visible:ring-2 focus-visible:ring-inset [-webkit-app-region:no-drag]",
+              "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-70 outline-hidden ring-ring transition-[background-color,color,opacity] hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset [-webkit-app-region:no-drag]",
               onBackdrop
-                ? "text-white/75 hover:bg-white/15 hover:text-white"
-                : "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+                ? "text-white/80 hover:bg-white/15 hover:text-white"
+                : "text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
             )}
           />
         }

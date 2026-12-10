@@ -83,6 +83,7 @@ import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/th
 import {
   CheckIcon,
   ChevronDownIcon,
+  ClockIcon,
   FolderIcon,
   FolderPlusIcon,
   PinIcon,
@@ -4255,8 +4256,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ref={sidebarContentRef}
         className="min-h-full"
         fixedHeader={
-          <SidebarGroup className="z-[1]">
-            <SidebarThreadHeader
+          <>
+            <SidebarGroup className="z-[1]">
+              <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               pinnedProjectsBar={
                 projectGroups.length > 0 ? (
@@ -4319,11 +4321,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   );
                                 }}
                                 className={cn(
-                                  "relative flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md outline-hidden ring-ring transition-[background-color,box-shadow,color] focus-visible:ring-2 focus-visible:ring-inset",
+                                  "relative flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md outline-hidden ring-ring transition-[background-color,box-shadow,color,transform] duration-150 active:scale-95 focus-visible:ring-2 focus-visible:ring-inset",
                                   compactPinnedDock ? "w-7" : "min-w-7 flex-1 max-w-11",
                                   isSelected
-                                    ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs ring-1 ring-inset ring-primary/55"
-                                    : "bg-sidebar-row-hover/55 text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+                                    ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs ring-1 ring-inset ring-primary/45"
+                                    : "bg-sidebar-row-hover/50 text-sidebar-muted-foreground ring-1 ring-inset ring-sidebar-foreground/5 hover:bg-sidebar-row-hover/85 hover:text-sidebar-foreground hover:ring-sidebar-foreground/10",
                                 )}
                               />
                             }
@@ -4341,7 +4343,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             ) : workingCount > 0 ? (
                               <span
                                 aria-hidden
-                                className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-info ring-1 ring-sidebar"
+                                className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 animate-pulse rounded-full bg-info ring-1 ring-sidebar"
                               />
                             ) : null}
                           </SharedTooltipTrigger>
@@ -4784,7 +4786,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
-          </SidebarGroup>
+            </SidebarGroup>
+            <div
+              aria-hidden
+              className="mx-3.5 h-px bg-linear-to-r from-transparent via-sidebar-foreground/10 to-transparent"
+            />
+          </>
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
@@ -5304,7 +5311,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </span>
                             }
                           >
-                            {attentionSectionLabel}
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                aria-hidden
+                                className="size-1.5 shrink-0 rounded-full bg-success"
+                              />
+                              <span className="truncate">{attentionSectionLabel}</span>
+                            </span>
                           </CollapsibleSectionHeader>
                         </li>,
                       );
@@ -5335,7 +5348,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </span>
                             }
                           >
-                            {workingSectionLabel}
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                aria-hidden
+                                className="size-1.5 shrink-0 animate-pulse rounded-full bg-info"
+                              />
+                              <span className="truncate">{workingSectionLabel}</span>
+                            </span>
                           </CollapsibleSectionHeader>
                         </li>,
                       );
@@ -5366,7 +5385,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </span>
                             }
                           >
-                            {globalPinnedSectionLabel}
+                            <span className="inline-flex items-center gap-1.5">
+                              <PinIcon aria-hidden className="size-3 shrink-0 text-primary/80" />
+                              <span className="truncate">{globalPinnedSectionLabel}</span>
+                            </span>
                           </CollapsibleSectionHeader>
                         </li>,
                       );
@@ -5413,7 +5435,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           key="top-priority-divider"
                           aria-hidden
                           data-thread-selection-safe
-                          className="mx-2 my-1.5 h-px list-none bg-sidebar-border/65"
+                          className="mx-2.5 my-2 h-px list-none bg-linear-to-r from-transparent via-sidebar-foreground/15 to-transparent"
                         />,
                       );
                     }
@@ -5437,7 +5459,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </span>
                             }
                           >
-                            {envPinnedSectionLabel}
+                            <span className="inline-flex items-center gap-1.5">
+                              <ServerIcon
+                                aria-hidden
+                                className="size-3 shrink-0 text-info-foreground/80"
+                              />
+                              <span className="truncate">{envPinnedSectionLabel}</span>
+                            </span>
                           </CollapsibleSectionHeader>
                         </li>,
                       );
@@ -5803,6 +5831,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       );
                     }
                     if (showAllThreadsShelf) {
+                      const pushAllThreadsToBottom = sidebarListItems.length === 0;
+                      if (sidebarListItems.length > 0 || hasTopPriorityThreads) {
+                        items.push(
+                          <li
+                            key="all-threads-divider"
+                            aria-hidden
+                            data-thread-selection-safe
+                            className={cn(
+                              "mx-2.5 h-px list-none bg-linear-to-r from-transparent via-sidebar-foreground/15 to-transparent",
+                              pushAllThreadsToBottom ? "mt-auto mb-1.5" : "my-1.5",
+                            )}
+                          />,
+                        );
+                      }
                       items.push(
                         <li
                           key="all-threads-section-header"
@@ -5810,7 +5852,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           data-testid="sidebar-all-threads-header"
                           className={cn(
                             "relative mx-0.5 h-8 list-none",
-                            sidebarListItems.length === 0 && "mt-auto",
+                            pushAllThreadsToBottom && !hasTopPriorityThreads && "mt-auto",
                           )}
                         >
                           <CollapsibleSectionHeader
@@ -5824,7 +5866,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </span>
                             }
                           >
-                            {allThreadsSectionLabel}
+                            <span className="inline-flex items-center gap-1.5">
+                              <ClockIcon
+                                aria-hidden
+                                className="size-3 shrink-0 text-sidebar-muted-foreground/75"
+                              />
+                              <span className="truncate">{allThreadsSectionLabel}</span>
+                            </span>
                           </CollapsibleSectionHeader>
                         </li>,
                       );
