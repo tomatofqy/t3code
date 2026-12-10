@@ -711,8 +711,8 @@ type SidebarThreadRowProps = {
   pinningSupported: boolean;
   multiplePullRequestsSupported: boolean;
   isPinned: boolean;
-  isGlobalPinned?: boolean | undefined;
-  globalUnpinLabel?: string | undefined;
+  customPinTone?: "global" | "env" | "machine" | undefined;
+  customUnpinLabel?: string | undefined;
   sortable?: SortableThreadRowBag | undefined;
   dropVerb: SidebarDropVerb | null;
   dragOverPinned: boolean;
@@ -1422,16 +1422,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <SquarePenIcon aria-hidden className={draftPenClassName} />
     </SharedTooltipTrigger>
   ) : null;
+  const hasCustomPin = props.customPinTone !== undefined;
   const showPin =
-    (props.isPinned || props.isGlobalPinned === true) &&
+    (props.isPinned || hasCustomPin) &&
     (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const canClickUnpin =
-    !sortable?.isDragging &&
-    (props.isGlobalPinned === true || (props.pinningSupported && canOperateThread));
+    !sortable?.isDragging && (hasCustomPin || (props.pinningSupported && canOperateThread));
   const unpinAriaLabel =
-    props.isGlobalPinned === true && props.globalUnpinLabel
-      ? props.globalUnpinLabel
-      : gt`Unpin thread`;
+    hasCustomPin && props.customUnpinLabel ? props.customUnpinLabel : gt`Unpin thread`;
+  const pinColorClass =
+    props.customPinTone === "global"
+      ? "text-primary/80"
+      : props.customPinTone === "env"
+        ? "text-info-foreground/85"
+        : props.customPinTone === "machine"
+          ? "text-warning-foreground/85"
+          : "text-muted-foreground/65";
   const pinIndicator = showPin ? (
     canClickUnpin ? (
       <SharedTooltipTrigger
@@ -1442,13 +1448,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             onClick={handleUnpinClick}
             className={cn(
               "group/unpin inline-flex cursor-pointer items-center rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              props.isGlobalPinned === true ? "text-primary/80" : "text-muted-foreground/65",
+              pinColorClass,
             )}
           />
         }
         label={
-          props.isGlobalPinned === true && props.globalUnpinLabel ? (
-            props.globalUnpinLabel
+          hasCustomPin && props.customUnpinLabel ? (
+            props.customUnpinLabel
           ) : (
             <>
               <T>Unpin thread</T>
@@ -1466,14 +1472,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         />
       </SharedTooltipTrigger>
     ) : (
-      <PinIcon
-        aria-label={gt`Pinned`}
-        role="img"
-        className={cn(
-          "size-3 shrink-0",
-          props.isGlobalPinned === true ? "text-primary/80" : "text-muted-foreground/65",
-        )}
-      />
+      <PinIcon aria-label={gt`Pinned`} role="img" className={cn("size-3 shrink-0", pinColorClass)} />
     )
   ) : null;
 

@@ -37,9 +37,17 @@ import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { getActiveLocale, m } from "../i18n/messages";
 import {
+  addEnvPinnedThreadKeys,
   addGlobalPinnedThreadKeys,
+  addMachinePinnedThreadKeys,
+  clearAllCustomThreadPins,
+  getCustomPinMenuCopy,
+  isThreadEnvPinned,
   isThreadGloballyPinned,
+  isThreadMachinePinned,
+  removeEnvPinnedThreadKeys,
   removeGlobalPinnedThreadKeys,
+  removeMachinePinnedThreadKeys,
 } from "../lib/globalPinnedThreads";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -152,10 +160,18 @@ export function useThreadActionMenu(input: {
     const groups = joinableGroups([thread]);
     const threadKey = scopedThreadKey(threadRef);
     const isZhLocale = getActiveLocale().startsWith("zh");
-    const globalPinLabels = isZhLocale
-      ? { pin: "全局置顶", unpin: "取消全局置顶" }
-      : { pin: "Pin globally", unpin: "Unpin globally" };
+    const pinCopy = getCustomPinMenuCopy({ isZh: isZhLocale });
+    const globalPinLabels = { pin: pinCopy.globalPin, unpin: pinCopy.globalUnpin };
     const isGlobalPinned = isThreadGloballyPinned(threadKey);
+    const isEnvPinned = isThreadEnvPinned(threadKey);
+    const isMachinePinned = isThreadMachinePinned(threadKey);
+    const envMachinePin = {
+      submenuLabel: pinCopy.envMachinePinSubmenu,
+      envLabel: pinCopy.envPinItem,
+      isEnvPinned,
+      machineLabel: pinCopy.machinePinItem,
+      isMachinePinned,
+    };
     const items = buildThreadActionMenuItems({
       canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
       canTriage: threadTriagePermitted(threadRef.environmentId),
@@ -167,6 +183,7 @@ export function useThreadActionMenu(input: {
       isPinned: thread.pinnedAt != null,
       isGlobalPinned,
       globalPinLabels,
+      envMachinePin,
       isSettled: supports.settlement && thread.settledOverride === "settled",
       autoSettleEnabled: thread.autoSettleDisabledAt == null,
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
@@ -272,7 +289,7 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "settle":
-          removeGlobalPinnedThreadKeys([threadKey]);
+          clearAllCustomThreadPins([threadKey]);
           await reportFailure(m(msg("Failed to settle thread")), () => settleThread(threadRef));
           return;
         case "unsettle":
@@ -304,6 +321,40 @@ export function useThreadActionMenu(input: {
           return;
         case "global-unpin":
           removeGlobalPinnedThreadKeys([threadKey]);
+          return;
+        case "env-pin":
+          if (isEnvPinned) {
+            removeEnvPinnedThreadKeys([threadKey]);
+          } else {
+            addEnvPinnedThreadKeys([threadKey]);
+            if (supports.settlement && thread.settledOverride === "settled") {
+              await reportFailure(m(msg("Failed to un-settle thread")), () =>
+                unsettleThread(threadRef),
+              );
+            } else if (
+              supports.snooze &&
+              effectiveSnoozed(thread, { now: new Date().toISOString() })
+            ) {
+              await reportFailure(m(msg("Failed to wake thread")), () => unsnoozeThread(threadRef));
+            }
+          }
+          return;
+        case "machine-pin":
+          if (isMachinePinned) {
+            removeMachinePinnedThreadKeys([threadKey]);
+          } else {
+            addMachinePinnedThreadKeys([threadKey]);
+            if (supports.settlement && thread.settledOverride === "settled") {
+              await reportFailure(m(msg("Failed to un-settle thread")), () =>
+                unsettleThread(threadRef),
+              );
+            } else if (
+              supports.snooze &&
+              effectiveSnoozed(thread, { now: new Date().toISOString() })
+            ) {
+              await reportFailure(m(msg("Failed to wake thread")), () => unsnoozeThread(threadRef));
+            }
+          }
           return;
         case "auto-settle:enabled":
         case "auto-settle:disabled":
