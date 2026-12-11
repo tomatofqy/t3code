@@ -47,6 +47,7 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
 const EMPTY_PENDING_APPROVALS: ReadonlyArray<PendingApproval> = [];
 const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds"] = [];
+const EMPTY_SCREENSHOT_ROW_IDS: ReadonlyArray<string> = [];
 
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
@@ -75,12 +76,19 @@ import { type ChatFileAttachment, type TurnDiffSummary } from "../../types";
 import {
   ArrowRightIcon,
   BotIcon,
+  CheckIcon,
   CircleAlertIcon,
   MessagesSquareIcon,
   Minimize2Icon,
   ChevronDownIcon,
   ChevronRightIcon,
 } from "lucide-react";
+import {
+  isSelectableScreenshotRow,
+  toggleScreenshotRow,
+  useScreenshotExportStore,
+} from "./screenshotExportStore";
+import { ThreadScreenshotExportLayer } from "./ThreadScreenshotExport";
 import { Skeleton } from "../ui/skeleton";
 import { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
@@ -1315,6 +1323,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
     };
   };
 
+  const screenshotSelectionActive = useScreenshotExportStore(
+    (state) => state.threadKey === routeThreadKey,
+  );
+  const screenshotSelectedIds = useScreenshotExportStore((state) =>
+    state.threadKey === routeThreadKey ? state.selectedRowIds : EMPTY_SCREENSHOT_ROW_IDS,
+  );
+  const selectableScreenshotRowIds = screenshotSelectionActive
+    ? rows.filter(isSelectableScreenshotRow).map((row) => row.id)
+    : EMPTY_SCREENSHOT_ROW_IDS;
+  const screenshotSelectedRowIdSet = new Set(screenshotSelectedIds);
+  const onToggleScreenshotRow = useStableCallback((rowId: string, shiftKey: boolean) => {
+    toggleScreenshotRow(rowId, selectableScreenshotRowIds, shiftKey);
+  });
+
   // Built from props after the last hook so the compiler can memoize the row context; a map
   // made before a hook would rebuild it, and re-render every row, on each streamed update.
   const pendingApprovalsByRequestId = new Map(
@@ -1366,6 +1388,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onWorktreeSetupWorkLocally: onWorktreeSetupWorkLocally ?? null,
     onOpenWorktreeSetupTerminal: onOpenWorktreeSetupTerminal ?? null,
     workGroupViewState,
+    screenshotSelectionActive,
+    screenshotSelectedRowIds: screenshotSelectedRowIdSet,
+    onToggleScreenshotRow,
   };
   const compactionAwaitingRow =
     isCompacting &&
@@ -1647,6 +1672,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     sharedState,
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
+    screenshotSelectionKey: screenshotSelectionActive
+      ? `on:${screenshotSelectedIds.join(",")}`
+      : "off",
   };
   const timelineListFooter = (
     <TimelineListFooter
@@ -1748,6 +1776,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 (restoringThreadPosition && rememberedPosition?.atEnd === false) ||
                 anchoredEndSpace ||
                 !liveFollowEnabled ||
+                screenshotSelectionActive ||
                 fullscreenAppRowId !== null
                   ? false
                   : isWorking && !syncing && !prefersReducedMotion && settlingListIdentity === null
@@ -1794,6 +1823,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 });
               }}
             />
+            {screenshotSelectionActive ? (
+              <ThreadScreenshotExportLayer
+                routeThreadKey={routeThreadKey}
+                rows={rows}
+                selectableRowIds={selectableScreenshotRowIds}
+                environmentId={activeThreadEnvironmentId}
+                threadRef={citationThreadRef}
+                markdownCwd={markdownCwd}
+                resolvedTheme={resolvedTheme}
+                timestampFormat={timestampFormat}
+                skills={skills}
+                bottomInset={contentInsetEndAdjustment}
+              />
+            ) : null}
           </TooltipScrollDismissArea>
         </TimelineRowActivityCtx>
       </MarkdownFindContext>
@@ -1949,6 +1992,7 @@ function getItemType(item: MessagesTimelineRow) {
 }
 
 const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+  const ctx = use(TimelineRowCtx);
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isSubagentGroup = row.kind === "event" && row.projectedItem.item.type === "subagent";
   const isWorkLogRow =
@@ -1959,40 +2003,13 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
   const isExpandedToolGroupHeader =
     (row.kind === "work-toggle" || row.kind === "work-live" || row.kind === "thinking") &&
     row.expanded === true;
+  const selectionMode = ctx.screenshotSelectionActive === true;
+  const selectableForScreenshot = selectionMode && isSelectableScreenshotRow(row);
+  const selectedForScreenshot =
+    selectableForScreenshot && (ctx.screenshotSelectedRowIds?.has(row.id) ?? false);
 
-  return (
-    <div
-      className={cn(
-        isWorkLogRow || isSubagentGroup
-          ? undefined
-          : row.kind === "turn-fold" || row.kind === "working"
-            ? "pb-1.5"
-            : row.kind === "message" && row.groupedWithNext
-              ? "pb-1"
-              : (row.kind === "message" &&
-                    row.message.role === "assistant" &&
-                    !row.showAssistantMeta) ||
-                  row.kind === "worktree-setup" ||
-                  row.kind === "event" ||
-                  row.kind === "attempt-fold" ||
-                  row.kind === "html-render" ||
-                  row.kind === "sent-message" ||
-                  row.kind === "mcp-app" ||
-                  row.kind === "viewed-images"
-                ? "pb-2"
-                : "pb-4",
-        (row.kind === "message" && row.message.role === "assistant") ||
-          row.kind === "assistant-meta"
-          ? "group/assistant"
-          : null,
-      )}
-      data-timeline-row-id={row.id}
-      data-timeline-row-kind={row.kind}
-      data-message-id={
-        row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
-      }
-      data-message-role={row.kind === "message" ? row.message.role : undefined}
-    >
+  const rowInner = (
+    <>
       {isWorkLogRow ? (
         <WorkLogBlock
           continues={row.continuesWorkLog}
@@ -2033,6 +2050,87 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
       {row.kind === "worktree-setup" ? <WorktreeSetupTimelineRow row={row} /> : null}
       {row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}
+    </>
+  );
+
+  return (
+    <div
+      className={cn(
+        isWorkLogRow || isSubagentGroup
+          ? undefined
+          : row.kind === "turn-fold" || row.kind === "working"
+            ? "pb-1.5"
+            : row.kind === "message" && row.groupedWithNext
+              ? "pb-1"
+              : (row.kind === "message" &&
+                    row.message.role === "assistant" &&
+                    !row.showAssistantMeta) ||
+                  row.kind === "worktree-setup" ||
+                  row.kind === "event" ||
+                  row.kind === "attempt-fold" ||
+                  row.kind === "html-render" ||
+                  row.kind === "sent-message" ||
+                  row.kind === "mcp-app" ||
+                  row.kind === "viewed-images"
+                ? "pb-2"
+                : "pb-4",
+        (row.kind === "message" && row.message.role === "assistant") ||
+          row.kind === "assistant-meta"
+          ? "group/assistant"
+          : null,
+      )}
+      data-timeline-row-id={row.id}
+      data-timeline-row-kind={row.kind}
+      data-message-id={
+        row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
+      }
+      data-message-role={row.kind === "message" ? row.message.role : undefined}
+    >
+      {selectableForScreenshot ? (
+        <div
+          role="checkbox"
+          tabIndex={0}
+          aria-checked={selectedForScreenshot}
+          data-screenshot-selectable="true"
+          data-screenshot-selected={selectedForScreenshot ? "true" : "false"}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            ctx.onToggleScreenshotRow?.(row.id, event.shiftKey);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === " " || event.key === "Enter") {
+              event.preventDefault();
+              ctx.onToggleScreenshotRow?.(row.id, event.shiftKey);
+            }
+          }}
+          className={cn(
+            "group/select-row -mx-2 flex cursor-pointer items-start gap-2.5 rounded-2xl px-2 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            selectedForScreenshot
+              ? "bg-primary/10 ring-1 ring-inset ring-primary/35"
+              : "hover:bg-muted/40",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "mt-1.5 flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+              selectedForScreenshot
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-background/90 group-hover/select-row:border-primary/60",
+            )}
+          >
+            {selectedForScreenshot ? <CheckIcon className="size-3" /> : null}
+          </span>
+          <div className="pointer-events-none min-w-0 flex-1 select-none">{rowInner}</div>
+        </div>
+      ) : selectionMode ? (
+        <div className="pointer-events-none select-none opacity-40 transition-opacity">
+          {rowInner}
+        </div>
+      ) : (
+        rowInner
+      )}
     </div>
   );
 });

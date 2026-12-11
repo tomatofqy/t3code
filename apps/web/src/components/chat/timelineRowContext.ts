@@ -108,6 +108,9 @@ export interface TimelineRowSharedState {
   onWorktreeSetupWorkLocally: (() => void) | null;
   onOpenWorktreeSetupTerminal: ((terminalId: string) => void) | null;
   workGroupViewState: WorkGroupViewState;
+  screenshotSelectionActive?: boolean;
+  screenshotSelectedRowIds?: ReadonlySet<string>;
+  onToggleScreenshotRow?: (rowId: string, shiftKey: boolean) => void;
 }
 
 export interface TimelineRowActivityState {

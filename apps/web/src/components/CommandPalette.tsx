@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 import { ThreadContextDragGhost } from "./chat/ThreadContextDragGhost";
 import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-request-compatibility";
@@ -66,6 +66,7 @@ import {
   ArrowLeftIcon,
   BotIcon,
   BugIcon,
+  CameraIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -287,6 +288,10 @@ import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
+import {
+  getScreenshotExportCopy,
+  openScreenshotExport,
+} from "./chat/screenshotExportStore";
 import { openUseInAnotherApp } from "./mcp/useInAnotherAppDialogStore";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -462,6 +467,7 @@ function OpenCommandPaletteDialog(props: {
   readonly initialContext: CommandPaletteReturnContext | undefined;
 }) {
   const gt = useGT();
+  const locale = useLocale();
   const messages = useMessages();
   const router = useRouter();
   const navigate = useNavigate();
@@ -1741,6 +1747,33 @@ function OpenCommandPaletteDialog(props: {
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "subagents");
+      },
+    });
+  }
+
+  if (activeThread !== null) {
+    const threadKey = scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id));
+    const screenshotCopy = getScreenshotExportCopy(locale.startsWith("zh"));
+    actionItems.push({
+      kind: "action",
+      value: "action:export-thread-screenshot",
+      searchTerms: [
+        "screenshot",
+        "export",
+        "share",
+        "image",
+        "png",
+        "bubble",
+        "长截图",
+        "截图",
+        "导出",
+        "分享",
+        "气泡",
+      ],
+      title: screenshotCopy.paletteAction,
+      icon: <CameraIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openScreenshotExport(threadKey);
       },
     });
   }
