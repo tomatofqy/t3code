@@ -5,7 +5,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { contextMenuSourceOf } from "~/contextMenuSource";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   resolveProjectDisplayTitle,
   selectProjectGroupingSettings,
@@ -50,7 +50,9 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+// [t3code-bubble-screenshot:start]
 import { ScreenshotExportHeaderButton } from "./ThreadScreenshotExport";
+// [t3code-bubble-screenshot:end]
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ChatHeaderProps {
@@ -428,9 +430,9 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
-      {isServerThread ? (
-        <ScreenshotExportHeaderButton threadKey={scopedThreadKey(activeThreadRef)} />
-      ) : null}
+      {/* [t3code-bubble-screenshot:start] */}
+      {isServerThread ? <ScreenshotExportHeaderButton threadRef={activeThreadRef} /> : null}
+      {/* [t3code-bubble-screenshot:end] */}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>
   );

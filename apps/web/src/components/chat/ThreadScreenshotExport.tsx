@@ -4,11 +4,13 @@ import type {
   ServerProviderSkill,
 } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   resolveProjectDisplayTitle,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
 import { useLocale } from "gt-react";
+export { useLocale as useScreenshotExportLocale } from "gt-react";
 import {
   CameraIcon,
   CheckIcon,
@@ -18,8 +20,9 @@ import {
   LoaderCircleIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
 import { useProjects, useQuietThreadShell } from "~/state/entities";
 import type { ThemeAppearance } from "~/themePalette";
@@ -47,22 +50,152 @@ import {
   clearScreenshotSelection,
   closeScreenshotExport,
   getScreenshotExportCopy,
+  isSelectableScreenshotRow,
+  openScreenshotExport,
   orderSelectedScreenshotRows,
   selectAllScreenshotRows,
   setScreenshotPreviewOpen,
   toggleScreenshotExport,
+  toggleScreenshotRow,
   updateScreenshotExportOptions,
   useScreenshotExportStore,
   type ScreenshotThemeMode,
   type ScreenshotWidthPreset,
 } from "./screenshotExportStore";
 import { ThreadScreenshotCard } from "./ThreadScreenshotCard";
+import { TimelineRowCtx, type TimelineRow, type TimelineRowSharedState } from "./timelineRowContext";
+
+const EMPTY_SCREENSHOT_ROW_IDS: ReadonlyArray<string> = [];
+
+export function useScreenshotTimelineSelection(
+  routeThreadKey: string,
+  rows: ReadonlyArray<MessagesTimelineRow>,
+): {
+  readonly active: boolean;
+  readonly selectableRowIds: ReadonlyArray<string>;
+  readonly extraDataKey: string;
+  readonly rowContext: Pick<
+    TimelineRowSharedState,
+    "screenshotSelectionActive" | "screenshotSelectedRowIds" | "onToggleScreenshotRow"
+  >;
+} {
+  const active = useScreenshotExportStore((state) => state.threadKey === routeThreadKey);
+  const selectedIds = useScreenshotExportStore((state) =>
+    state.threadKey === routeThreadKey ? state.selectedRowIds : EMPTY_SCREENSHOT_ROW_IDS,
+  );
+  const selectableRowIds = active
+    ? rows.filter(isSelectableScreenshotRow).map((row) => row.id)
+    : EMPTY_SCREENSHOT_ROW_IDS;
+  const selectedIdSet = new Set(selectedIds);
+  const onToggleScreenshotRow = useStableCallback((rowId: string, shiftKey: boolean) => {
+    toggleScreenshotRow(rowId, selectableRowIds, shiftKey);
+  });
+
+  return {
+    active,
+    selectableRowIds,
+    extraDataKey: active ? `on:${selectedIds.join(",")}` : "off",
+    rowContext: {
+      screenshotSelectionActive: active,
+      screenshotSelectedRowIds: selectedIdSet,
+      onToggleScreenshotRow,
+    },
+  };
+}
+
+export function ScreenshotSelectableRow({
+  row,
+  children,
+}: {
+  readonly row: TimelineRow;
+  readonly children: ReactNode;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const selectionMode = ctx.screenshotSelectionActive === true;
+  if (!selectionMode) {
+    return <>{children}</>;
+  }
+  const selectable = isSelectableScreenshotRow(row);
+  if (!selectable) {
+    return <div className="pointer-events-none select-none opacity-40 transition-opacity">{children}</div>;
+  }
+  const selected = ctx.screenshotSelectedRowIds?.has(row.id) ?? false;
+  return (
+    <div
+      role="checkbox"
+      tabIndex={0}
+      aria-checked={selected}
+      data-screenshot-selectable="true"
+      data-screenshot-selected={selected ? "true" : "false"}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        ctx.onToggleScreenshotRow?.(row.id, event.shiftKey);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === " " || event.key === "Enter") {
+          event.preventDefault();
+          ctx.onToggleScreenshotRow?.(row.id, event.shiftKey);
+        }
+      }}
+      className={cn(
+        "group/select-row -mx-2 flex cursor-pointer items-start gap-2.5 rounded-2xl px-2 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        selected ? "bg-primary/10 ring-1 ring-inset ring-primary/35" : "hover:bg-muted/40",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "mt-1.5 flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+          selected
+            ? "border-primary bg-primary text-primary-foreground"
+            : "border-border bg-background/90 group-hover/select-row:border-primary/60",
+        )}
+      >
+        {selected ? <CheckIcon className="size-3" /> : null}
+      </span>
+      <div className="pointer-events-none min-w-0 flex-1 select-none">{children}</div>
+    </div>
+  );
+}
+
+export function buildScreenshotExportCommandItem(input: {
+  readonly threadRef: ScopedThreadRef;
+  readonly locale: string;
+  readonly iconClassName: string;
+}) {
+  const threadKey = scopedThreadKey(input.threadRef);
+  const copy = getScreenshotExportCopy(input.locale.startsWith("zh"));
+  return {
+    kind: "action" as const,
+    value: "action:export-thread-screenshot",
+    searchTerms: [
+      "screenshot",
+      "export",
+      "share",
+      "image",
+      "png",
+      "bubble",
+      "长截图",
+      "截图",
+      "导出",
+      "分享",
+      "气泡",
+    ],
+    title: copy.paletteAction,
+    icon: <CameraIcon className={input.iconClassName} />,
+    run: async () => {
+      openScreenshotExport(threadKey);
+    },
+  };
+}
 
 export function ScreenshotExportHeaderButton({
-  threadKey,
+  threadRef,
 }: {
-  readonly threadKey: string;
+  readonly threadRef: ScopedThreadRef;
 }) {
+  const threadKey = scopedThreadKey(threadRef);
   const locale = useLocale();
   const copy = getScreenshotExportCopy(locale.startsWith("zh"));
   const active = useScreenshotExportStore((state) => state.threadKey === threadKey);
@@ -119,7 +252,7 @@ export function ThreadScreenshotExportLayer({
   const locale = useLocale();
   const copy = getScreenshotExportCopy(locale.startsWith("zh"));
   const selectedRowIds = useScreenshotExportStore((state) =>
-    state.threadKey === routeThreadKey ? state.selectedRowIds : [],
+    state.threadKey === routeThreadKey ? state.selectedRowIds : EMPTY_SCREENSHOT_ROW_IDS,
   );
   const previewOpen = useScreenshotExportStore(
     (state) => state.threadKey === routeThreadKey && state.previewOpen,
@@ -396,111 +529,111 @@ export function ThreadScreenshotExportLayer({
           </DialogHeader>
           <DialogPanel>
             <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs">
-              <div className="flex items-center gap-1.5">
-                <span className="text-muted-foreground">{copy.widthGroup}</span>
-                <div className="inline-flex rounded-lg border border-border/70 bg-background p-0.5">
-                  {widthPresets.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => updateScreenshotExportOptions({ widthPreset: preset.id })}
-                      className={cn(
-                        "cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors",
-                        options.widthPreset === preset.id
-                          ? "bg-primary text-primary-foreground"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <span className="text-muted-foreground">{copy.themeGroup}</span>
-                <div className="inline-flex rounded-lg border border-border/70 bg-background p-0.5">
-                  {themeModes.map((mode) => (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => updateScreenshotExportOptions({ themeMode: mode.id })}
-                      className={cn(
-                        "cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors",
-                        options.themeMode === mode.id
-                          ? "bg-primary text-primary-foreground"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    ["includeHeader", copy.optHeader],
-                    ["includeTimestamps", copy.optTimestamp],
-                    ["includeFooter", copy.optFooter],
-                  ] as const
-                ).map(([key, label]) => {
-                  const enabled = options[key];
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={enabled}
-                      onClick={() => updateScreenshotExportOptions({ [key]: !enabled })}
-                      className={cn(
-                        "inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
-                        enabled
-                          ? "border-primary/40 bg-primary/10 text-foreground"
-                          : "border-border/70 bg-background text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <span
-                        aria-hidden
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-muted-foreground">{copy.widthGroup}</span>
+                  <div className="inline-flex rounded-lg border border-border/70 bg-background p-0.5">
+                    {widthPresets.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => updateScreenshotExportOptions({ widthPreset: preset.id })}
                         className={cn(
-                          "flex size-3.5 items-center justify-center rounded-sm border",
-                          enabled
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-transparent",
+                          "cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors",
+                          options.widthPreset === preset.id
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground",
                         )}
                       >
-                        {enabled ? <CheckIcon className="size-2.5" /> : null}
-                      </span>
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-            <div
-              className="overflow-auto rounded-xl border border-border/70 bg-muted/25 p-4"
-              style={{ maxHeight: "62vh" }}
-            >
-              <div className="flex min-w-fit justify-center">
-                <ThreadScreenshotCard
-                  ref={previewCardRef}
-                  rows={selectedRows}
-                  threadTitle={threadTitle}
-                  projectName={projectName}
-                  environmentId={environmentId}
-                  threadRef={threadRef}
-                  markdownCwd={markdownCwd}
-                  skills={skills}
-                  timestampFormat={timestampFormat}
-                  options={options}
-                  resolvedTheme={resolvedExportTheme}
-                  copy={copy}
-                  exportedAt={exportedAt}
-                />
+                <div className="flex items-center gap-1.5">
+                  <span className="text-muted-foreground">{copy.themeGroup}</span>
+                  <div className="inline-flex rounded-lg border border-border/70 bg-background p-0.5">
+                    {themeModes.map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => updateScreenshotExportOptions({ themeMode: mode.id })}
+                        className={cn(
+                          "cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors",
+                          options.themeMode === mode.id
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ["includeHeader", copy.optHeader],
+                      ["includeTimestamps", copy.optTimestamp],
+                      ["includeFooter", copy.optFooter],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const enabled = options[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={enabled}
+                        onClick={() => updateScreenshotExportOptions({ [key]: !enabled })}
+                        className={cn(
+                          "inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
+                          enabled
+                            ? "border-primary/40 bg-primary/10 text-foreground"
+                            : "border-border/70 bg-background text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "flex size-3.5 items-center justify-center rounded-sm border",
+                            enabled
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-transparent",
+                          )}
+                        >
+                          {enabled ? <CheckIcon className="size-2.5" /> : null}
+                        </span>
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+
+              <div
+                className="overflow-auto rounded-xl border border-border/70 bg-muted/25 p-4"
+                style={{ maxHeight: "62vh" }}
+              >
+                <div className="flex min-w-fit justify-center">
+                  <ThreadScreenshotCard
+                    ref={previewCardRef}
+                    rows={selectedRows}
+                    threadTitle={threadTitle}
+                    projectName={projectName}
+                    environmentId={environmentId}
+                    threadRef={threadRef}
+                    markdownCwd={markdownCwd}
+                    skills={skills}
+                    timestampFormat={timestampFormat}
+                    options={options}
+                    resolvedTheme={resolvedExportTheme}
+                    copy={copy}
+                    exportedAt={exportedAt}
+                  />
+                </div>
+              </div>
             </div>
           </DialogPanel>
           <DialogFooter>
